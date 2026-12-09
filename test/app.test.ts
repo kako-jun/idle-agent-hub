@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runCollector } from '../src/collector.ts'
-import { homePage } from '../src/render/home.ts'
+import { homePage, shortCount } from '../src/render/home.ts'
 import type { VisibleTask } from '../src/db.ts'
 import { app } from '../src/index.ts'
 import { buildInstruction, publicTemplate } from '../src/instruction.ts'
@@ -133,7 +133,7 @@ test('/ stays small and quick to render with 200 tasks', async () => {
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
   const html = String(await page)
-  assert.ok(Buffer.byteLength(html) < 300_000, `${Buffer.byteLength(html)} bytes`)
+  assert.ok(Buffer.byteLength(html) < 450_000, `${Buffer.byteLength(html)} bytes`)
 })
 
 test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
@@ -428,4 +428,111 @@ test('/terms is a page in the site style, linked from the footer, with working l
   assert.match(home, /<a href="\/terms">Terms &amp; privacy<\/a>/)
   assert.match(home, /never holds your keys/)
   assert.match(home, /isolated environment/)
+})
+
+test('links that leave the site open in a new tab with a hint; site links do not', async () => {
+  const pages = [
+    await (await app.request('/', {}, await withTasks())).text(),
+    await (await app.request('/terms', {}, env())).text(),
+  ]
+  let outbound = 0
+  for (const page of pages) {
+    for (const [tag] of page.matchAll(/<a\s[^>]*>/g)) {
+      const href = tag.match(/href="([^"]*)"/)![1]!
+      if (/^https:\/\/github\.com\//.test(href)) {
+        outbound++
+        assert.ok(tag.includes('target="_blank"'), tag)
+        assert.match(tag, /rel="noopener noreferrer[^"]*"/, tag)
+      } else {
+        // site paths and in-page anchors: no target, no icon
+        assert.ok(!tag.includes('target='), tag)
+      }
+    }
+    // each new-tab link carries a spoken hint and the icon, which is for sight only
+    const links = page.match(/target="_blank"/g) ?? []
+    assert.equal(
+      (page.match(/class="external-icon"[^>]*aria-hidden="true"/g) ?? []).length,
+      links.length,
+    )
+    assert.equal(
+      (page.match(/\(opens in a new tab\)|（新しいタブで開きます）/g) ?? []).length,
+      links.length,
+    )
+    assert.ok(links.length > 0)
+  }
+  assert.ok(outbound >= 5)
+  assert.ok(pages[0]!.includes('rel="noopener noreferrer nofollow ugc"'))
+})
+
+test('task facts have GitHub-style icons with a spoken meaning; large counts are short', async () => {
+  const html = await (await app.request('/', {}, await withTasks())).text()
+  const tasks = html.match(/<li class="task">/g)!.length
+  assert.ok(tasks > 0)
+  // one definition of each icon per page, aria-hidden uses with the text beside them
+  assert.equal(count(html, 'id="icon-star"'), 1)
+  assert.equal(count(html, 'id="icon-comment"'), 1)
+  assert.equal(count(html, '<use href="#icon-star"'), tasks)
+  assert.equal(count(html, '<use href="#icon-comment"'), tasks)
+  assert.ok(
+    !html.includes('<use href="#icon-star"') ||
+      !/<svg class="icon"(?![^>]*aria-hidden="true")/.test(html),
+  )
+  assert.equal(count(html, '<span class="visually-hidden">stars </span>'), tasks)
+  assert.equal(count(html, '<span class="visually-hidden">comment'), tasks)
+  assert.match(html, /<span class="lang-dot[^"]*" aria-hidden="true"><\/span>/)
+  assert.ok(!/style="/.test(html))
+  assert.deepEqual([0, 999, 1000, 1234, 9999, 10000, 15600].map(shortCount), [
+    '0',
+    '999',
+    '1k',
+    '1.2k',
+    '9.9k',
+    '10k',
+    '15k',
+  ])
+})
+
+test('every language colour class in LANGUAGE_CLASS exists in style.css with the linguist colour', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { LANGUAGE_CLASS } = await import('../src/render/icons.ts')
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  // github-linguist languages.yml `color` values, taken on 2026-12-09.
+  const LINGUIST: Record<string, string> = {
+    TypeScript: '#3178c6',
+    JavaScript: '#f1e05a',
+    Python: '#3572A5',
+    Rust: '#dea584',
+    Go: '#00ADD8',
+    Java: '#b07219',
+    C: '#555555',
+    'C++': '#f34b7d',
+    'C#': '#7355dd',
+    Ruby: '#701516',
+    PHP: '#4F5D95',
+    Swift: '#F05138',
+    Kotlin: '#A97BFF',
+    Shell: '#89e051',
+    HTML: '#e34c26',
+    Svelte: '#ff3e00',
+    Dart: '#00B4AB',
+    Vue: '#41b883',
+    CSS: '#663399',
+    Lua: '#000080',
+    Zig: '#ec915c',
+    Scala: '#c22d40',
+    Nix: '#7e7eff',
+    Dockerfile: '#384d54',
+    'Jupyter Notebook': '#DA5B0B',
+  }
+  assert.deepEqual(Object.keys(LANGUAGE_CLASS).sort(), Object.keys(LINGUIST).sort())
+  for (const [language, cls] of Object.entries(LANGUAGE_CLASS)) {
+    const m = css.match(new RegExp(`\\.${cls}\\s*\\{[^}]*?background:\\s*(#[0-9a-fA-F]{6})`))
+    assert.ok(m, `${language}: no colour rule for .${cls}`)
+    assert.equal(m[1].toLowerCase(), LINGUIST[language].toLowerCase(), language)
+  }
+})
+
+test('the terms page defines no unused icon symbols', async () => {
+  const html = await (await app.request('/terms')).text()
+  assert.ok(!html.includes('id="icon-star"') && !html.includes('id="icon-comment"'))
 })

@@ -96,3 +96,5 @@ More (real GitHub, blocklist, deployment) is in [docs/operations.md](docs/operat
 ## License
 
 [MIT](LICENSE)
+
+The star, comment and external-link icons are from [Octicons](https://github.com/primer/octicons) (MIT License, Copyright (c) 2026 GitHub Inc.; full text in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The language colours are the `color` values in [github-linguist](https://github.com/github-linguist/linguist)'s `languages.yml`, taken on 2026-12-09.

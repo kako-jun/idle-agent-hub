@@ -12,6 +12,6 @@ export function notFoundPage(): Html {
       <footer>
         <p>Not affiliated with GitHub.</p>
       </footer>`,
-    { script: false },
+    { script: false, icons: false },
   )
 }
