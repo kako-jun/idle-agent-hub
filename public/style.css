@@ -173,3 +173,19 @@ pre {
 img {
   max-width: 100%;
 }
+
+/* The copy result stays on screen, wherever in the list the button was pressed. */
+#copy-status:not(:empty) {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--accent);
+  background: var(--bg);
+}
+
+body:has(#copy-status:not(:empty)) {
+  padding-bottom: 96px;
+}
