@@ -1,0 +1,162 @@
+import { PAGE_SIZE, README_MAX_BYTES, README_PATHS, SEARCH_QUERY } from '../config.ts'
+import { iso } from '../text.ts'
+import { buildReadmeQuery, SEARCH_TASKS_QUERY } from './queries.ts'
+import {
+  SourceError,
+  type GitHubSource,
+  type ReadmeRequest,
+  type ReadmeResult,
+  type SearchPage,
+} from './source.ts'
+
+const ENDPOINT = 'https://api.github.com/graphql'
+const DEFAULT_BACKOFF_MS = 15 * 60 * 1000
+
+type GraphQLError = { type?: unknown; message?: unknown; path?: unknown }
+type Body = { data?: Record<string, any> | null; errors?: GraphQLError[] }
+
+function retryAfter(headers: Headers): string {
+  const seconds = Number(headers.get('retry-after') ?? NaN)
+  if (Number.isFinite(seconds) && seconds >= 0) return iso(new Date(Date.now() + seconds * 1000))
+  const reset = Number(headers.get('x-ratelimit-reset') ?? NaN)
+  if (Number.isFinite(reset) && reset > 0) return iso(new Date(reset * 1000))
+  return iso(new Date(Date.now() + DEFAULT_BACKOFF_MS))
+}
+
+export class GraphQLSource implements GitHubSource {
+  readonly #token: string
+  readonly #fetch: typeof fetch
+
+  constructor(token: string, fetchImpl: typeof fetch = (input, init) => fetch(input, init)) {
+    this.#token = token
+    this.#fetch = fetchImpl
+  }
+
+  /** Error messages are built here only, from fixed text and GitHub's error messages. */
+  #error(message: string, retry?: string): SourceError {
+    const scrubbed = this.#token ? message.replaceAll(this.#token, '[token]') : message
+    return new SourceError(scrubbed.slice(0, 500), retry)
+  }
+
+  async #post(
+    query: string,
+    variables: Record<string, unknown>,
+    tolerate: (error: GraphQLError) => boolean = () => false,
+  ): Promise<{ body: Body; headers: Headers }> {
+    if (!this.#token) throw this.#error('GITHUB_TOKEN not set')
+    // Called as a plain function: Workers reject fetch invoked with another `this`.
+    const send = this.#fetch
+    let response: Response
+    let body: Body
+    try {
+      response = await send(ENDPOINT, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.#token}`,
+          'User-Agent': 'idle-agent-hub',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ query, variables }),
+      })
+    } catch {
+      throw this.#error('GitHub request failed')
+    }
+    if (!response.ok) {
+      const limited = response.status === 403 || response.status === 429
+      throw this.#error(
+        `GitHub responded ${response.status}`,
+        limited ? retryAfter(response.headers) : undefined,
+      )
+    }
+    try {
+      body = (await response.json()) as Body
+    } catch {
+      throw this.#error('GitHub response is not valid JSON')
+    }
+    const errors = Array.isArray(body?.errors) ? body.errors : []
+    const fatal = errors.filter((error) => !tolerate(error))
+    if (fatal.length > 0) {
+      const limited = fatal.some((error) => error.type === 'RATE_LIMITED')
+      throw this.#error(
+        `GitHub GraphQL error: ${String(fatal[0]?.message)}`,
+        limited ? retryAfter(response.headers) : undefined,
+      )
+    }
+    if (!body?.data) throw this.#error('GitHub response has no data')
+    return { body, headers: response.headers }
+  }
+
+  async searchPage(after: string | null): Promise<SearchPage> {
+    const { body } = await this.#post(SEARCH_TASKS_QUERY, {
+      q: SEARCH_QUERY,
+      first: PAGE_SIZE,
+      after,
+    })
+    const search = body.data?.search
+    const rate = body.data?.rateLimit
+    if (
+      !Array.isArray(search?.nodes) ||
+      typeof search.issueCount !== 'number' ||
+      typeof search.pageInfo?.hasNextPage !== 'boolean' ||
+      typeof rate?.remaining !== 'number' ||
+      Number.isNaN(Date.parse(rate.resetAt))
+    ) {
+      throw this.#error('GitHub search response has an unexpected shape')
+    }
+    const endCursor = search.pageInfo.endCursor
+    return {
+      issueCount: search.issueCount,
+      hasNextPage: search.pageInfo.hasNextPage,
+      endCursor: typeof endCursor === 'string' ? endCursor : null,
+      nodes: search.nodes,
+      rateRemaining: rate.remaining,
+      rateResetAt: iso(new Date(rate.resetAt)),
+    }
+  }
+
+  async readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]> {
+    if (repos.length === 0) return []
+    const variables: Record<string, string> = {}
+    repos.forEach((repo, i) => {
+      variables[`o${i}`] = repo.owner
+      variables[`n${i}`] = repo.name
+    })
+    const notFound = (error: GraphQLError) =>
+      error.type === 'NOT_FOUND' && Array.isArray(error.path) && error.path.length === 1
+    const { body } = await this.#post(buildReadmeQuery(repos.length), variables, notFound)
+    const missingAliases = new Set(
+      (body.errors ?? []).filter(notFound).map((error) => (error.path as unknown[])[0]),
+    )
+
+    const results: ReadmeResult[] = []
+    repos.forEach((repo, i) => {
+      const repoId = repo.id
+      const found = body.data?.[`r${i}`]
+      if (!found) {
+        // Without a NOT_FOUND error we do not know why: leave the repository untouched.
+        if (missingAliases.has(`r${i}`)) results.push({ repoId, kind: 'gone' })
+        return
+      }
+      // The name now belongs to a different repository.
+      if (found.databaseId !== repoId) {
+        results.push({ repoId, kind: 'gone' })
+        return
+      }
+      // A directory with a README name comes back as an empty object: not a blob.
+      const blobs = README_PATHS.map((_, p) => found[`p${p}`]).filter(
+        (blob) => typeof blob?.byteSize === 'number',
+      )
+      const unreadable = blobs.some(
+        (blob) =>
+          blob.isTruncated ||
+          blob.isBinary ||
+          blob.byteSize > README_MAX_BYTES ||
+          typeof blob.text !== 'string',
+      )
+      if (blobs.length === 0) results.push({ repoId, kind: 'missing' })
+      else if (unreadable) results.push({ repoId, kind: 'too_large' })
+      else results.push({ repoId, kind: 'found', texts: blobs.map((blob) => blob.text as string) })
+    })
+    return results
+  }
+}

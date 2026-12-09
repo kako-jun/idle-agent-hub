@@ -1,0 +1,33 @@
+export type SearchPage = {
+  issueCount: number
+  hasNextPage: boolean
+  endCursor: string | null
+  nodes: unknown[]
+  rateRemaining: number
+  rateResetAt: string
+}
+
+export type ReadmeRequest = { id: number; owner: string; name: string }
+
+export type ReadmeResult = { repoId: number } & (
+  | { kind: 'found'; texts: string[] } // all candidate blobs found (text, not truncated)
+  | { kind: 'missing' } // none of the paths exist
+  | { kind: 'too_large' } // any candidate truncated, binary or over README_MAX_BYTES
+  | { kind: 'gone' }
+) // repository no longer resolvable
+
+export interface GitHubSource {
+  searchPage(after: string | null): Promise<SearchPage> // throws SourceError
+  readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]> // throws SourceError
+}
+
+export class SourceError extends Error {
+  /** ISO 8601 UTC time before which GitHub should not be asked again. */
+  readonly retryAfter?: string
+
+  constructor(message: string, retryAfter?: string) {
+    super(message)
+    this.name = 'SourceError'
+    this.retryAfter = retryAfter
+  }
+}
