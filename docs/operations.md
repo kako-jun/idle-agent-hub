@@ -78,19 +78,21 @@ A row left as `error` / `unfinished` means the run was killed (for example by th
 run had already saved stays, and the next run does not repeat the same work for ever; if such rows
 keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
 
-## Deployment (steps 1–2 done and the Worker deployed 2026-12-09; the rest waits for the token)
+## Deployment (steps 1–4 done and the Worker deployed 2026-12-09; left: the Workers Builds link and the first-run check)
 
 1. ~~`npx wrangler d1 create idle-agent-hub` and put the id in `wrangler.jsonc`.~~ Done.
 2. ~~`npx wrangler d1 migrations apply idle-agent-hub --remote`.~~ Done (0001_init).
-3. Create a fine-grained personal access token: resource owner is the operator, repository access
-   "Public repositories (read-only)", no account or repository permissions, expiry at most 1 year
-   (note the renewal date). Then `npx wrangler secret put GITHUB_TOKEN`.
+3. ~~Create a fine-grained personal access token: resource owner is the operator, repository access
+   "Public repositories (read-only)", no account or repository permissions, expiry at most 1 year.
+   Then `npx wrangler secret put GITHUB_TOKEN`.~~ Done (registered 2026-12-09). The token expires
+   within 1 year of that date: renew it before then and record the renewal date here.
 4. `npx wrangler deploy`. The Worker is already deployed (2026-12-09). Attach the custom domain
    `idle-agent-hub.llll-ll.com` in the dashboard (Workers & Pages, the Worker, Settings, Domains &
    Routes, "Custom domain"); the DNS record is created automatically. `workers_dev` and
    `preview_urls` are `false` in `wrangler.jsonc`, so the workers.dev URL and Preview URLs stay
    disabled (a deploy enables both by default; they were switched off once through the API).
-5. Wait up to 15 minutes for the cron trigger to propagate, then check the collector runs.
+5. Not confirmed yet: wait up to 15 minutes for the cron trigger to propagate, then check that the
+   first collector run succeeded (`collector_runs`).
 6. Optional, not done yet: connect Workers Builds to the repository so that merges to `main`
    deploy. Migrations stay manual.
 7. Terms, privacy and the removal contact are on `/terms` (issue #7, decided). The stop condition

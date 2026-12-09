@@ -1132,17 +1132,9 @@ Manual verification before calling the prototype done (project rule: completion 
 
 `.github/workflows/ci.yml` on push and pull_request to `main`: `actions/checkout@v4`, `actions/setup-node@v4` with `node-version: '24'` and npm cache, `npm ci`, `npm run typecheck`, `npm test`, `npm run format:check`. No secrets. No deploy.
 
-### 10.6 Deployment (later, by the owner; not part of this prototype)
+### 10.6 Deployment (by the owner; not part of this prototype)
 
-1. `npx wrangler d1 create idle-agent-hub` → put the id in `wrangler.jsonc`.
-2. `npx wrangler d1 migrations apply idle-agent-hub --remote`.
-3. Create a fine-grained personal access token: resource owner = the operator, repository access = "Public repositories (read-only)", no account or repository permissions, expiry ≤ 1 year (calendar the renewal). `npx wrangler secret put GITHUB_TOKEN`.
-4. Uncomment `routes` with the chosen domain; `npx wrangler deploy`.
-5. Wait up to 15 minutes for the cron trigger to propagate; check `collector_runs` with `npx wrangler d1 execute idle-agent-hub --remote --command "SELECT * FROM collector_runs ORDER BY id DESC LIMIT 5"`.
-6. Optional, as in `kako-jun/mise`: connect Workers Builds to the repository so merges to `main` deploy (migrations stay manual).
-7. Terms, privacy and the removal contact are on `/terms` (#7, 7.4).
-
-These steps go into `docs/operations.md`.
+The steps (D1 create and migrations, the read-only `GITHUB_TOKEN` secret, deploy and custom domain, cron check, optional Workers Builds, `/terms`) live in [operations.md](operations.md#deployment-steps-14-done-and-the-worker-deployed-2026-12-09-left-the-workers-builds-link-and-the-first-run-check), the single source.
 
 ## 11. Open decisions for the owner
 
