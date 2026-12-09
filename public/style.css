@@ -1,0 +1,175 @@
+:root {
+  color-scheme: dark;
+  --bg: #0c0e0d;
+  --text: #d4d8d2;
+  --muted: #8a918b;
+  --rule: #2b312d;
+  --accent: #c9a54a;
+  --link: #9cc3a4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  max-width: 80ch;
+  margin: 0 auto;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3 {
+  font-size: 1em;
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.3em;
+}
+
+h2 {
+  margin-bottom: 8px;
+  color: var(--accent);
+}
+
+section,
+footer {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+
+p {
+  margin: 8px 0;
+}
+
+a {
+  color: var(--link);
+}
+
+code {
+  font-family: inherit;
+}
+
+.prompt {
+  color: var(--accent);
+}
+
+.muted,
+.facts,
+footer {
+  color: var(--muted);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 6ch 1fr;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+dt {
+  color: var(--accent);
+}
+
+dd {
+  margin: 0;
+}
+
+ol {
+  padding-left: 3ch;
+}
+
+.tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.task {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2ch;
+}
+
+.welcome {
+  color: var(--accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 2ch;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* Without this, `display` above would override the hidden attribute. */
+button[hidden] {
+  display: none;
+}
+
+button:hover,
+.button:hover {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+summary {
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--link);
+  list-style: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+pre {
+  max-width: 100%;
+  margin: 8px 0;
+  padding: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+img {
+  max-width: 100%;
+}

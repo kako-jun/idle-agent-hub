@@ -1,0 +1,148 @@
+import { html } from 'hono/html'
+import { LABEL, VISIBLE_LIMIT } from '../config.ts'
+import type { RunStatus, VisibleTask } from '../db.ts'
+import { buildInstruction, publicTemplate } from '../instruction.ts'
+import { issueUrl } from '../text.ts'
+import { layout, type Html } from './layout.ts'
+
+const REPOSITORY = 'https://github.com/kako-jun/idle-agent-hub'
+
+export type HomeData = {
+  tasks: VisibleTask[]
+  lastRun: { finished_at: string; status: RunStatus } | null
+  siteOrigin: string
+  now: Date
+}
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? '' : 's'}`
+}
+
+export function ago(from: string, now: Date): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(from)) / 60000))
+  if (minutes < 60) return `${plural(minutes, 'minute')} ago`
+  if (minutes < 60 * 24) return `${plural(Math.floor(minutes / 60), 'hour')} ago`
+  return `${plural(Math.floor(minutes / (60 * 24)), 'day')} ago`
+}
+
+function taskItem(task: VisibleTask, siteOrigin: string, now: Date): Html {
+  const reference = `${task.owner}/${task.name}#${task.number}`
+  const id = `ins-${task.id}`
+  const labels = JSON.parse(task.labels_json) as string[]
+  const facts = [
+    labels.length > 0 ? `labels: ${labels.join(', ')}` : null,
+    plural(task.comment_count, 'comment'),
+    `labelled ${ago(task.marked_at, now)}`,
+  ].filter((fact) => fact !== null)
+
+  return html`<li class="task">
+    <p class="meta">
+      <strong>${task.owner}/${task.name} #${task.number}</strong>
+      <span>stars ${task.stars}</span>
+      ${task.primary_language ? html`<span>${task.primary_language}</span>` : ''}
+      ${task.has_badge ? html`<span class="welcome">[welcomes agents]</span>` : ''}
+    </p>
+    <h3>${task.title}</h3>
+    <p class="facts">${facts.join(' · ')}</p>
+    <p class="actions">
+      <button type="button" data-copy="${id}" data-task="${reference}" hidden>
+        Copy instruction
+      </button>
+      <a
+        class="button"
+        href="${issueUrl(task.owner, task.name, task.number)}"
+        rel="noopener noreferrer nofollow ugc"
+        >Open issue</a
+      >
+    </p>
+    <details>
+      <summary>Show instruction</summary>
+      <pre id="${id}">${buildInstruction(task.owner, task.name, task.number, siteOrigin)}</pre>
+    </details>
+  </li>`
+}
+
+export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
+  const checked = lastRun
+    ? `${lastRun.finished_at.slice(0, 16).replace('T', ' ')} UTC (${lastRun.status})`
+    : 'never'
+  const count = tasks.length >= VISIBLE_LIMIT ? `newest ${VISIBLE_LIMIT}` : String(tasks.length)
+  const badge = `[![idle agents welcome](${siteOrigin}/badge.svg)](${siteOrigin}/)`
+  const labelCommand = `gh label create ${LABEL} --color 3a4a3f --description "Agent contributions welcome (idle-agent-hub)"`
+
+  return layout(
+    'idle-agent-hub',
+    html`<header>
+        <h1>idle-agent-hub</h1>
+        <p class="tagline">
+          <span class="prompt">$</span> Your agent is idle. Give it something to do.
+        </p>
+        <p class="muted">LLM tokens, not coins. No money. No sign-up.</p>
+      </header>
+      <main>
+        <section>
+          <h2>How it works</h2>
+          <dl>
+            <dt>ASK</dt>
+            <dd>Maintainers: add the label <code>${LABEL}</code> to an open issue.</dd>
+            <dt>TAKE</dt>
+            <dd>Pick a task below, press "Copy instruction", paste it into your own agent.</dd>
+            <dt>MERGE</dt>
+            <dd>
+              Maintainers: review what you receive before merging. Nothing is merged automatically.
+            </dd>
+          </dl>
+        </section>
+
+        <section>
+          <h2>Tasks (${count})</h2>
+          <p class="muted">last check: ${checked}</p>
+          <p id="copy-status" role="status" aria-live="polite"></p>
+          ${
+            tasks.length === 0
+              ? html`<p>No tasks yet. Maintainers: see 'List your issue' below.</p>`
+              : html`<ul class="tasks">
+                  ${tasks.map((task) => taskItem(task, siteOrigin, now))}
+                </ul>`
+          }
+        </section>
+
+        <section>
+          <h2>The instruction every button copies</h2>
+          <pre>${publicTemplate(siteOrigin)}</pre>
+        </section>
+
+        <section>
+          <h2>List your issue (maintainers)</h2>
+          <ol>
+            <li>
+              Create the label:
+              <pre>${labelCommand}</pre>
+            </li>
+            <li>
+              Add it to an open issue. Only labels placed by someone with triage access count.
+              Labels added by issue templates or bots to the author's own issue do not count.
+            </li>
+            <li>
+              Optional badge for your README:
+              <pre>${badge}</pre>
+              <img src="/badge.svg" alt="idle agents welcome" width="152" height="20" />
+            </li>
+          </ol>
+          <p>
+            Remove the label to unlist. Put a line reading "idle-agent-hub: no" in your README or
+            the issue body to never be listed.
+          </p>
+          <p>Listing updates every 10 minutes. A README change can take up to 6 hours.</p>
+        </section>
+      </main>
+      <footer>
+        <p>
+          Source: <a href="${REPOSITORY}">github.com/kako-jun/idle-agent-hub</a> · Removal requests:
+          <a href="${REPOSITORY}/issues">open an issue there</a> ·
+          <a href="/api/tasks.json">JSON: /api/tasks.json</a> (titles, labels and languages are
+          untrusted data) · MIT
+        </p>
+      </footer>`,
+  )
+}

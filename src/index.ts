@@ -1,10 +1,99 @@
+import type { D1Database } from '@cloudflare/workers-types'
 import { Hono } from 'hono'
+import { runCollector } from './collector.ts'
+import { DEFAULT_SITE_ORIGIN, README_TTL_MINUTES } from './config.ts'
+import { lastRun, listVisibleTasks, type Db } from './db.ts'
+import { FixtureSource } from './github/fixture.ts'
+import { GraphQLSource } from './github/graphql.ts'
+import type { GitHubSource } from './github/source.ts'
+import { buildInstruction, publicTemplate } from './instruction.ts'
+import { homePage } from './render/home.ts'
+import { securityHeaders } from './security.ts'
+import { iso, issueUrl } from './text.ts'
 
-export const app = new Hono()
+export type Env = {
+  DB: Db | D1Database
+  SITE_ORIGIN?: string
+  COLLECTOR_SOURCE?: string
+  FIXTURE_SCENARIO?: string
+  README_TTL_MINUTES?: string
+  GITHUB_TOKEN?: string
+}
 
-app.get('/', (c) => c.text('idle-agent-hub'))
+const CACHE = 'public, max-age=60'
+
+function siteOrigin(env: Env): string {
+  return (env.SITE_ORIGIN || DEFAULT_SITE_ORIGIN).replace(/\/+$/, '')
+}
+
+export const app = new Hono<{ Bindings: Env }>()
+
+app.use('*', securityHeaders)
+
+app.get('/', async (c) => {
+  const db = c.env.DB as Db
+  const now = new Date()
+  const page = homePage({
+    tasks: await listVisibleTasks(db, now),
+    lastRun: await lastRun(db),
+    siteOrigin: siteOrigin(c.env),
+    now,
+  })
+  c.header('Cache-Control', CACHE)
+  return c.html(page)
+})
+
+app.get('/api/tasks.json', async (c) => {
+  const db = c.env.DB as Db
+  const now = new Date()
+  const origin = siteOrigin(c.env)
+  const tasks = await listVisibleTasks(db, now)
+  c.header('Cache-Control', CACHE)
+  return c.json({
+    generated_at: iso(now),
+    last_run: await lastRun(db),
+    instruction_template: publicTemplate(origin),
+    tasks: tasks.map((task) => ({
+      repo: `${task.owner}/${task.name}`,
+      number: task.number,
+      url: issueUrl(task.owner, task.name, task.number),
+      title: task.title,
+      labels: JSON.parse(task.labels_json) as string[],
+      comments: task.comment_count,
+      stars: task.stars,
+      language: task.primary_language,
+      repo_badge: task.has_badge === 1,
+      marked_at: task.marked_at,
+      instruction: buildInstruction(task.owner, task.name, task.number, origin),
+    })),
+  })
+})
+
+app.notFound((c) => {
+  c.header('Cache-Control', 'no-store')
+  return c.text('Not found', 404)
+})
+
+app.onError((error, c) => {
+  console.error(error)
+  c.header('Cache-Control', 'no-store')
+  return c.text('Internal error', 500)
+})
+
+function createSource(env: Env): GitHubSource {
+  if (env.COLLECTOR_SOURCE === 'fixture') return new FixtureSource(env.FIXTURE_SCENARIO)
+  // Without a token the run is recorded as an error and nothing is fetched.
+  return new GraphQLSource(env.GITHUB_TOKEN ?? '')
+}
 
 export default {
   fetch: app.fetch,
-  async scheduled(): Promise<void> {},
+  async scheduled(_controller: unknown, env: Env): Promise<void> {
+    const ttl = Number(env.README_TTL_MINUTES || README_TTL_MINUTES)
+    const summary = await runCollector(env.DB as Db, createSource(env), new Date(), {
+      siteOrigin: siteOrigin(env),
+      readmeTtlMinutes: Number.isFinite(ttl) && ttl >= 0 ? ttl : README_TTL_MINUTES,
+    })
+    console.log(JSON.stringify(summary))
+  },
 }
