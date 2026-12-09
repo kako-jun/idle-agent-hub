@@ -78,10 +78,10 @@ A row left as `error` / `unfinished` means the run was killed (for example by th
 run had already saved stays, and the next run does not repeat the same work for ever; if such rows
 keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
 
-## Deployment (not done yet)
+## Deployment (steps 1–2 done 2026-12-09; the rest waits for issue #7 and the token)
 
-1. `npx wrangler d1 create idle-agent-hub` and put the id in `wrangler.jsonc`.
-2. `npx wrangler d1 migrations apply idle-agent-hub --remote`.
+1. ~~`npx wrangler d1 create idle-agent-hub` and put the id in `wrangler.jsonc`.~~ Done.
+2. ~~`npx wrangler d1 migrations apply idle-agent-hub --remote`.~~ Done (0001_init).
 3. Create a fine-grained personal access token: resource owner is the operator, repository access
    "Public repositories (read-only)", no account or repository permissions, expiry at most 1 year
    (note the renewal date). Then `npx wrangler secret put GITHUB_TOKEN`.

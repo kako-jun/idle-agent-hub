@@ -11,8 +11,8 @@
     {
       "binding": "DB",
       "database_name": "idle-agent-hub",
-      // Placeholder: replaced at deployment (docs/operations.md).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Created 2026-12-09 (docs/operations.md, Deployment).
+      "database_id": "9fb1d788-b657-4dfc-89a6-5047c9807a07",
       "migrations_dir": "migrations",
     },
   ],
