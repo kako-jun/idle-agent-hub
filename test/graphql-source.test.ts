@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { GraphQLSource } from '../src/github/graphql.ts'
+import { SourceError } from '../src/github/source.ts'
+
+const TOKEN = 'test-token-not-a-real-secret'
+
+type Call = { url: string; init: RequestInit; self: unknown }
+
+function fake(respond: () => Response | Promise<Response>) {
+  const calls: Call[] = []
+  const impl = async function (this: unknown, url: unknown, init?: RequestInit) {
+    calls.push({ url: String(url), init: init!, self: this })
+    return respond()
+  } as typeof fetch
+  return { calls, source: new GraphQLSource(TOKEN, impl) }
+}
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers })
+
+const SEARCH = {
+  data: {
+    rateLimit: { cost: 1, remaining: 4999, resetAt: '2026-12-09T11:00:00Z' },
+    search: { issueCount: 1, pageInfo: { hasNextPage: false, endCursor: 'abc' }, nodes: [{}] },
+  },
+}
+
+const REPOS = [
+  { id: 11, owner: 'example-org', name: 'secret-name-one' },
+  { id: 12, owner: 'example-user', name: 'secret-name-two' },
+]
+
+async function failure(promise: Promise<unknown>): Promise<SourceError> {
+  try {
+    await promise
+  } catch (error) {
+    assert.ok(error instanceof SourceError, String(error))
+    assert.ok(!`${error.message} ${error.stack} ${JSON.stringify(error)}`.includes(TOKEN))
+    return error
+  }
+  assert.fail('expected a SourceError')
+}
+
+test('search request: endpoint, headers, variables; fetch has no foreign this', async () => {
+  const { source, calls } = fake(() => json(SEARCH))
+  const page = await source.searchPage('cursor-1')
+  assert.deepEqual(page, {
+    issueCount: 1,
+    hasNextPage: false,
+    endCursor: 'abc',
+    nodes: [{}],
+    rateRemaining: 4999,
+    rateResetAt: '2026-12-09T11:00:00Z',
+  })
+  const [call] = calls
+  assert.equal(call!.url, 'https://api.github.com/graphql')
+  assert.equal(call!.init.method, 'POST')
+  assert.equal(call!.self, undefined)
+  const headers = new Headers(call!.init.headers)
+  assert.equal(headers.get('Authorization'), `Bearer ${TOKEN}`)
+  assert.equal(headers.get('User-Agent'), 'idle-agent-hub')
+  assert.equal(headers.get('Content-Type'), 'application/json')
+  const body = JSON.parse(String(call!.init.body))
+  assert.deepEqual(body.variables, {
+    q: 'is:issue is:open is:public archived:false label:"idle-agent-welcome" sort:created-asc',
+    first: 50,
+    after: 'cursor-1',
+  })
+})
+
+test('README query: owner and name are variables, never query text; nine paths', async () => {
+  const { source, calls } = fake(() => json({ data: {} }))
+  await source.readmes(REPOS)
+  const body = JSON.parse(String(calls[0]!.init.body))
+  assert.deepEqual(body.variables, {
+    o0: 'example-org',
+    n0: 'secret-name-one',
+    o1: 'example-user',
+    n1: 'secret-name-two',
+  })
+  assert.ok(!/example-|secret-name/.test(body.query))
+  const paths = [...body.query.matchAll(/p\d: object\(expression: "HEAD:([^"]+)"\)/g)]
+  assert.deepEqual(
+    paths.slice(0, 9).map((m) => m[1]),
+    [
+      'README.md',
+      'README',
+      'readme.md',
+      'Readme.md',
+      'README.markdown',
+      'README.rst',
+      'README.txt',
+      '.github/README.md',
+      'docs/README.md',
+    ],
+  )
+})
+
+const blob = (patch: Record<string, unknown> = {}) => ({
+  byteSize: 10,
+  isTruncated: false,
+  isBinary: false,
+  text: 'hello',
+  ...patch,
+})
+
+test('README mapping: found, missing, too_large, gone', async () => {
+  const one = async (repository: unknown) => {
+    const { source } = fake(() => json({ data: { r0: repository } }))
+    return source.readmes([REPOS[0]!])
+  }
+  const result = (kind: string) => [{ repoId: 11, kind }]
+  assert.deepEqual(await one({ databaseId: 11, p0: blob(), p8: blob({ text: 'docs' }), p1: {} }), [
+    { repoId: 11, kind: 'found', texts: ['hello', 'docs'] },
+  ])
+  assert.deepEqual(await one({ databaseId: 11, p0: null, p1: {} }), result('missing'))
+  for (const patch of [
+    { isTruncated: true },
+    { isBinary: true, text: null },
+    { byteSize: 524289 },
+  ]) {
+    // One unreadable candidate is enough, even next to a readable one.
+    const found = { databaseId: 11, p0: blob(), p2: blob(patch) }
+    assert.deepEqual(await one(found), result('too_large'), JSON.stringify(patch))
+  }
+  assert.equal((await one({ databaseId: 11, p0: blob({ byteSize: 524288 }) }))[0]!.kind, 'found')
+  assert.deepEqual(await one({ databaseId: 999, p0: blob() }), result('gone'))
+})
+
+test('README: NOT_FOUND means gone; a null alias without it is left untouched', async () => {
+  const { source } = fake(() =>
+    json({
+      data: { r0: null, r1: null },
+      errors: [{ type: 'NOT_FOUND', path: ['r0'], message: 'x' }],
+    }),
+  )
+  assert.deepEqual(await source.readmes(REPOS), [{ repoId: 11, kind: 'gone' }])
+})
+
+test('README: any other GraphQL error discards the whole answer', async () => {
+  const { source } = fake(() =>
+    json({ data: { r0: null }, errors: [{ type: 'FORBIDDEN', path: ['r0'], message: 'no' }] }),
+  )
+  await failure(source.readmes(REPOS))
+})
+
+test('non-2xx, errors, bad JSON and bad shapes throw SourceError', async () => {
+  const responses: [string, () => Response][] = [
+    ['500', () => json({}, 500)],
+    ['401', () => json({}, 401)],
+    ['errors with partial data', () => json({ ...SEARCH, errors: [{ message: 'timeout' }] })],
+    [
+      'NOT_FOUND on search',
+      () => json({ ...SEARCH, errors: [{ type: 'NOT_FOUND', path: ['s'] }] }),
+    ],
+    ['bad JSON', () => new Response('<html>', { status: 200 })],
+    ['no data', () => json({})],
+    ['null body', () => json(null)],
+    ['bad shape', () => json({ data: { search: { nodes: 'x' } } })],
+  ]
+  for (const [label, respond] of responses) {
+    const error = await failure(fake(respond).source.searchPage(null))
+    assert.equal(error.retryAfter, undefined, label)
+  }
+})
+
+test('403 uses x-ratelimit-reset, 429 uses retry-after, else 15 minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-09T10:00:00Z') })
+  const retry = async (status: number, headers: Record<string, string>) =>
+    (await failure(fake(() => json({}, status, headers)).source.searchPage(null))).retryAfter
+
+  const reset = String(Date.parse('2026-12-09T10:30:00Z') / 1000)
+  assert.equal(await retry(403, { 'x-ratelimit-reset': reset }), '2026-12-09T10:30:00Z')
+  assert.equal(await retry(429, { 'retry-after': '90' }), '2026-12-09T10:01:30Z')
+  assert.equal(
+    await retry(429, { 'retry-after': '60', 'x-ratelimit-reset': reset }),
+    '2026-12-09T10:01:00Z',
+  )
+  assert.equal(await retry(403, {}), '2026-12-09T10:15:00Z')
+  const limited = fake(() => json({ errors: [{ type: 'RATE_LIMITED', message: 'slow' }] }))
+  assert.equal((await failure(limited.source.searchPage(null))).retryAfter, '2026-12-09T10:15:00Z')
+})
+
+test('error messages never contain the token', async () => {
+  const echo = fake(() => json({ errors: [{ message: `bad credential ${TOKEN} ${TOKEN}` }] }))
+  await failure(echo.source.searchPage(null))
+  const long = fake(() => json({ errors: [{ message: 'x'.repeat(480) + TOKEN }] }))
+  const error = await failure(long.source.searchPage(null))
+  assert.ok(!error.message.includes(TOKEN.slice(0, 8)))
+  const thrown = fake(() => {
+    throw new TypeError(`invalid header Bearer ${TOKEN}`)
+  })
+  await failure(thrown.source.searchPage(null))
+  await failure(thrown.source.readmes(REPOS))
+})
+
+test('an empty token throws without calling fetch', async () => {
+  let called = 0
+  const source = new GraphQLSource('', (async () => {
+    called++
+    return json(SEARCH)
+  }) as typeof fetch)
+  await assert.rejects(source.searchPage(null), /GITHUB_TOKEN not set/)
+  await assert.rejects(source.readmes(REPOS), /GITHUB_TOKEN not set/)
+  assert.equal(called, 0)
+})
