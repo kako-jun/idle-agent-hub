@@ -140,6 +140,10 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
         </div>
         <p class="tagline">Your agent is idle. Give it something to do.</p>
         <p class="muted">LLM tokens, not coins. No money. No sign-up.</p>
+        <p class="muted">
+          This site never holds your keys: the instruction runs in your own agent. Take tasks in an
+          isolated environment (a fresh clone, a container or a virtual machine).
+        </p>
       </header>
       <main>
         <section>
@@ -245,6 +249,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
         <p>
           Source: <a href="${REPOSITORY}">github.com/kako-jun/idle-agent-hub</a> · Removal requests:
           <a href="${REPOSITORY}/issues">open an issue there</a> ·
+          <a href="/terms">Terms &amp; privacy</a> ·
           <a href="/api/tasks.json">JSON: /api/tasks.json</a> (titles, labels and languages are
           untrusted data) · MIT
         </p>
