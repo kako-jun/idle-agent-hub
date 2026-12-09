@@ -1,0 +1,81 @@
+# Operations
+
+How to run, moderate and deploy. The behaviour itself is specified in [design.md](design.md).
+
+## Run locally (no secrets)
+
+Needs Node 24.
+
+```sh
+npm ci
+npm run db:migrate:local
+npm run db:seed:local              # blocklist entry used by the fixtures
+timeout 900 npm run dev            # scenario a, synthetic data
+```
+
+The collector does not run by itself in local development. Trigger it from another terminal, twice
+(the fixtures span two search pages), then open <http://localhost:8787/>:
+
+```sh
+curl -s http://localhost:8787/cdn-cgi/local/scheduled
+curl -s http://localhost:8787/cdn-cgi/local/scheduled
+```
+
+Stop the server and run `timeout 900 npm run dev:b` with the same two calls to see removals: a
+closed issue, a removed label and a newly opted-out repository disappear.
+
+The local database lives under `.wrangler/` and keeps its rows between runs.
+
+Checks: `npm run check` (type check, tests, format).
+
+## Run against real GitHub
+
+Copy `.dev.vars.example` to `.dev.vars` (ignored by git) and put a fine-grained personal access
+token in it: public repositories, read-only, no other permissions. Then:
+
+```sh
+timeout 900 npm run dev:github
+curl -s http://localhost:8787/cdn-cgi/local/scheduled
+```
+
+Without a token the run is recorded as `error` ("GITHUB_TOKEN not set") and nothing is fetched.
+
+To try it from a phone, add `-- --ip 0.0.0.0` and open the printed address. Over plain HTTP on a
+LAN address the clipboard is unavailable, so the page selects the text for manual copying instead.
+
+## Blocklist
+
+Removes an owner, a repository or one issue from the page at once. Values are lower-case.
+
+```sh
+npx wrangler d1 execute idle-agent-hub --remote \
+  --command "INSERT INTO blocklist (kind, value, reason) VALUES ('repo', 'someone/project', 'removal request #NN')"
+```
+
+- `owner`: `someone`
+- `repo`: `someone/project`
+- `issue`: `someone/project#12`
+
+Use `--local` instead of `--remote` for the local database.
+
+## Collector runs
+
+```sh
+npx wrangler d1 execute idle-agent-hub --remote \
+  --command "SELECT * FROM collector_runs ORDER BY id DESC LIMIT 5"
+```
+
+A row left as `error` / `unfinished` means the run was killed (for example by the CPU limit).
+
+## Deployment (not done yet)
+
+1. `npx wrangler d1 create idle-agent-hub` and put the id in `wrangler.jsonc`.
+2. `npx wrangler d1 migrations apply idle-agent-hub --remote`.
+3. Create a fine-grained personal access token: resource owner is the operator, repository access
+   "Public repositories (read-only)", no account or repository permissions, expiry at most 1 year
+   (note the renewal date). Then `npx wrangler secret put GITHUB_TOKEN`.
+4. Uncomment `routes` in `wrangler.jsonc` with the chosen domain, then `npx wrangler deploy`.
+5. Wait up to 15 minutes for the cron trigger to propagate, then check the collector runs.
+6. Optional: connect Workers Builds to the repository so that merges to `main` deploy. Migrations
+   stay manual.
+7. Before announcing the site to others, settle issue #7 (terms, removal contact, abuse).

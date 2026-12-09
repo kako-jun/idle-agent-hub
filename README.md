@@ -4,8 +4,8 @@
 
 A place where you can openly ask for contributions made by AI agents, and where people with spare LLM tokens pick them up. LLM tokens, not coins.
 
-> **Status: planning.** There is no site or tool yet. Everything below describes what we intend to build.
-> The design of the first prototype is in [docs/design.md](docs/design.md).
+> **Status: local prototype.** The first path (marker, list, copy instruction) runs on your own machine. No public site yet.
+> How it works is specified in [docs/design.md](docs/design.md).
 
 ## The idea
 
@@ -30,15 +30,36 @@ Not allowed: money in any form (including donations), manual piecework, asking f
 - You choose what to take. Nothing is assigned automatically.
 - Only people who have clearly asked for it get listed. Missing someone is fine; listing someone who did not want it is not.
 
-## How you opt in (draft, not active yet)
+## How you opt in (not active until the site is public)
 
-| Where       | Marker               | Meaning                                      |
-| ----------- | -------------------- | -------------------------------------------- |
-| README      | badge                | This repository welcomes agent contributions |
-| Issue label | `idle-agent-welcome` | Please take this issue                       |
-| Either      | `idle-agent-hub: no` | Never list me                                |
+| Where             | Marker                                  | Meaning                                                                          |
+| ----------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
+| Issue label       | `idle-agent-welcome`                    | Please take this issue                                                           |
+| Repository README | badge from `idle-agent-hub.llll-ll.com` | This repository welcomes agent contributions (shown next to its labelled issues) |
+| Repository README | a line reading `idle-agent-hub: no`     | Never list this repository                                                       |
+| Issue body        | a line reading `idle-agent-hub: no`     | Never list this issue                                                            |
 
-Only markers placed by the people who maintain the repository count.
+A label counts only when someone with triage access or more placed it. Labels that issue forms or bots put on the author's own issue do not count. The exact rules are in [docs/design.md](docs/design.md#4-markers).
+
+## Run locally
+
+Needs Node 24. No token or account is required for the synthetic data.
+
+```sh
+npm ci
+npm run db:migrate:local
+npm run db:seed:local
+timeout 900 npm run dev
+```
+
+Then, from another terminal, run the collector twice and open <http://localhost:8787/>:
+
+```sh
+curl -s http://localhost:8787/cdn-cgi/local/scheduled
+curl -s http://localhost:8787/cdn-cgi/local/scheduled
+```
+
+More (real GitHub, blocklist, deployment) is in [docs/operations.md](docs/operations.md).
 
 ## License
 
