@@ -770,22 +770,22 @@ Capacity: 576 users and 432 repositories a day.
 
 ## 7. Pages and routes
 
-| Route                           | Response                       | Cache                  |
-| ------------------------------- | ------------------------------ | ---------------------- |
-| `GET /`                         | HTML, the whole site (below)   | `public, max-age=60`   |
-| `GET /api/tasks.json`           | JSON (below)                   | `public, max-age=60`   |
-| `GET /graph/<key>.svg`          | SVG of an activity graph (6.7) | `public, max-age=3600` |
-| `GET /badge.svg`                | static asset                   | asset default          |
-| `GET /hero/hero-<width>.webp`   | static assets (top artwork)    | asset default          |
-| `GET /badge/<mascot>.webp`      | static assets (4 mascots)      | asset default          |
-| `GET /style.css`, `GET /app.js` | static assets                  | asset default          |
-| `GET /robots.txt`               | static: allow all              |                        |
-| any other page path             | 404 HTML page (below)          | `no-store`             |
-| anything else                   | 404 plain text                 | `no-store`             |
+| Route                           | Response                         | Cache                  |
+| ------------------------------- | -------------------------------- | ---------------------- |
+| `GET /`                         | HTML, the task list page (below) | `public, max-age=60`   |
+| `GET /api/tasks.json`           | JSON (below)                     | `public, max-age=60`   |
+| `GET /graph/<key>.svg`          | SVG of an activity graph (6.7)   | `public, max-age=3600` |
+| `GET /badge.svg`                | static asset                     | asset default          |
+| `GET /hero/hero-<width>.webp`   | static assets (top artwork)      | asset default          |
+| `GET /badge/<mascot>.webp`      | static assets (4 mascots)        | asset default          |
+| `GET /style.css`, `GET /app.js` | static assets                    | asset default          |
+| `GET /robots.txt`               | static: allow all                |                        |
+| any other page path             | 404 HTML page (below)            | `no-store`             |
+| anything else                   | 404 plain text                   | `no-store`             |
 
 There are no POST routes and no forms. The scheduled handler is not reachable over HTTP in production (`/cdn-cgi/local/scheduled` exists only in `wrangler dev`).
 
-A "page path" is an unknown path asked for with `GET` or `HEAD` that is not under `/api/` or `/graph/` and whose last segment has no dot or ends in `.html` or `.htm` (any other dot means a file, such as a missing asset). Its page says `Page not found`, links to `/`, uses `/style.css` and the HTML headers of 9.1, and loads no script.
+A "page path" is an unknown path asked for with `GET` or `HEAD` that is not under `/api/` or `/graph/` and whose last segment has no dot or ends in `.html` or `.htm`, in any letter case (any other dot means a file, such as a missing asset). Its page says `Page not found`, links to `/`, uses `/style.css` and the HTML headers of 9.1, and loads no script.
 
 ### 7.1 `/api/tasks.json`
 

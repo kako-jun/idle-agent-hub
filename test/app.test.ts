@@ -301,6 +301,8 @@ test('an unknown page path is a 404 page in the site style that links home', asy
   const head = await app.request('/nope', { method: 'HEAD' }, env())
   assert.equal(head.status, 404)
   assert.match(head.headers.get('Content-Type')!, /^text\/html/)
+  assert.equal(head.headers.get('Cache-Control'), 'no-store')
+  assert.equal(head.headers.get('Content-Security-Policy'), HTML_CSP)
 })
 
 test('API, graph, asset paths and other methods stay 404 plain text, not cached', async () => {
