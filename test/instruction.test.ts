@@ -47,3 +47,46 @@ test('invalid owner, name or number throw', () => {
 test('the signature is exactly owner, name, number, origin (no title)', () => {
   assert.equal(buildInstruction.length, 4)
 })
+
+function rule(number: number): string {
+  return INSTRUCTION_TEMPLATE.split('\n').find((line) => line.startsWith(`${number}. `)) ?? ''
+}
+
+test('rule 3: a sandbox gets only the network settings it needs, never credentials', () => {
+  assert.ok(
+    rule(3).includes(
+      'needs network or proxy settings, pass in only what is needed, never credentials or tokens; if that is not possible, tell me.',
+    ),
+  )
+})
+
+test('rule 5: without a documented procedure, use config or CI and say which', () => {
+  assert.ok(
+    rule(5).includes(
+      "if there is no documented procedure (for example, no CONTRIBUTING), use what the project's own config or CI runs, and say which.",
+    ),
+  )
+})
+
+test('rule 6: fixes after the last review round are reported as not re-reviewed', () => {
+  assert.ok(rule(6).includes('say that any fixes made after the last round were not re-reviewed.'))
+})
+
+test('rule 7: local commits are allowed, public actions need approval', () => {
+  assert.ok(rule(7).includes('Local commits in the fresh clone are fine.'))
+  assert.ok(
+    rule(7).includes(
+      'Do not fork, push, comment or open the pull request until I explicitly say yes.',
+    ),
+  )
+})
+
+test('rule 8: the review claim needs a human who looked at the diff and approved', () => {
+  assert.ok(rule(8).includes('The draft must not say or tick that I reviewed it.'))
+  assert.ok(rule(8).includes('ask whether I looked at the diff.'))
+  assert.ok(
+    rule(8).includes('Add that I reviewed it only if I say I looked at the diff and I approve;'),
+  )
+  assert.ok(rule(8).includes('if I approve without looking, leave it out.'))
+  assert.ok(!INSTRUCTION_TEMPLATE.includes('that I reviewed it before submitting'))
+})
