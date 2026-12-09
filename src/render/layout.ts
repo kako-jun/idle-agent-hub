@@ -5,8 +5,8 @@ import type { HtmlEscapedString } from 'hono/utils/html'
 
 export type Html = HtmlEscapedString | Promise<HtmlEscapedString>
 
-/** `script` loads app.js, which only works on a page that has the task list. */
-export function layout(title: string, body: Html, { script = true } = {}): Html {
+/** `script` loads app.js, which only works on a page that has the task list. `icons` defines the star and comment symbols the task list uses. */
+export function layout(title: string, body: Html, { script = true, icons = true } = {}): Html {
   return html`<!doctype html>
     <html lang="en">
       <head>
@@ -18,7 +18,7 @@ export function layout(title: string, body: Html, { script = true } = {}): Html 
         ${script ? html`<script src="/app.js" defer></script>` : ''}
       </head>
       <body>
-        ${externalSymbol} ${symbols} ${body}
+        ${externalSymbol} ${icons ? symbols : ''} ${body}
       </body>
     </html>`
 }

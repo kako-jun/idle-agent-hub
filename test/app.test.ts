@@ -491,3 +491,17 @@ test('task facts have GitHub-style icons with a spoken meaning; large counts are
     '15k',
   ])
 })
+
+test('every language colour class in LANGUAGE_CLASS exists in style.css', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { LANGUAGE_CLASS } = await import('../src/render/icons.ts')
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  for (const [language, cls] of Object.entries(LANGUAGE_CLASS)) {
+    assert.match(css, new RegExp(`\\.${cls}\\s*\\{[^}]*background:\\s*#[0-9a-fA-F]{6}`), language)
+  }
+})
+
+test('the terms page defines no unused icon symbols', async () => {
+  const html = await (await app.request('/terms')).text()
+  assert.ok(!html.includes('id="icon-star"') && !html.includes('id="icon-comment"'))
+})

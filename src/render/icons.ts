@@ -1,7 +1,7 @@
 import { html, raw } from 'hono/html'
 
 /**
- * Octicons star-16 and comment-16 (https://github.com/primer/octicons, MIT, (c) GitHub, Inc.),
+ * Octicons star-16 and comment-16 (https://github.com/primer/octicons, MIT; see THIRD_PARTY_NOTICES.md),
  * defined once per page as symbols in `layout`; each use only points at one, so 200 tasks stay small.
  */
 export const symbols = raw(
@@ -15,7 +15,11 @@ export function icon(name: 'star' | 'comment') {
   return html`<svg class="icon" aria-hidden="true"><use href="#icon-${name}" /></svg>`
 }
 
-/** Languages with a colour in style.css; any other language gets the neutral dot. */
+/**
+ * Languages with a colour in style.css; any other language gets the neutral dot.
+ * The colours are the `color` values in github-linguist's lib/linguist/languages.yml
+ * (https://github.com/github-linguist/linguist), taken on 2026-12-09. Keep style.css in step.
+ */
 export const LANGUAGE_CLASS: Record<string, string> = {
   TypeScript: 'lang-typescript',
   JavaScript: 'lang-javascript',
@@ -33,4 +37,13 @@ export const LANGUAGE_CLASS: Record<string, string> = {
   Shell: 'lang-shell',
   HTML: 'lang-html',
   Svelte: 'lang-svelte',
+  Dart: 'lang-dart',
+  Vue: 'lang-vue',
+  CSS: 'lang-css',
+  Lua: 'lang-lua',
+  Zig: 'lang-zig',
+  Scala: 'lang-scala',
+  Nix: 'lang-nix',
+  Dockerfile: 'lang-dockerfile',
+  'Jupyter Notebook': 'lang-jupyter',
 }

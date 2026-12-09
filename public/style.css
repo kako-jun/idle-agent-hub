@@ -477,3 +477,39 @@ body:has(#copy-status:not(:empty)) {
 .lang-svelte {
   background: #ff3e00;
 }
+
+.lang-dart {
+  background: #00b4ab;
+}
+
+.lang-vue {
+  background: #41b883;
+}
+
+.lang-css {
+  background: #663399;
+}
+
+.lang-lua {
+  background: #000080;
+}
+
+.lang-zig {
+  background: #ec915c;
+}
+
+.lang-scala {
+  background: #c22d40;
+}
+
+.lang-nix {
+  background: #7e7eff;
+}
+
+.lang-dockerfile {
+  background: #384d54;
+}
+
+.lang-jupyter {
+  background: #da5b0b;
+}

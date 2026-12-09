@@ -98,16 +98,13 @@ function taskItem(task: VisibleTask, now: Date): Html {
       ${task.badge ? html`<span class="pill welcome">welcomes agents</span>` : ''}
     </div>
     <p class="facts">
-      <span>${task.owner}/${task.name} #${task.number}</span>
-      <span class="fact"
+      <span>${task.owner}/${task.name} #${task.number}</span
+      ><span class="fact"
         >${icon('star')}<span class="visually-hidden">stars </span>${shortCount(task.stars)}</span
-      >
-      ${language(task.primary_language)}
-      <span class="fact"
+      >${language(task.primary_language)}<span class="fact"
         >${icon('comment')}<span class="visually-hidden">${commentWord} </span
         >${shortCount(task.comment_count)}</span
-      >
-      <span>${when}</span>
+      ><span>${when}</span>
     </p>
     <p class="issue-url nojs">${url}</p>
     ${activity(task)}

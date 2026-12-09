@@ -1,8 +1,9 @@
 import { html, raw } from 'hono/html'
 
-/** Defined once per page (see `layout`); each link only points at it, so 200 tasks stay small. */
+/** Octicons link-external-16 (https://github.com/primer/octicons, MIT; see THIRD_PARTY_NOTICES.md).
+ * Defined once per page (see `layout`); each link only points at it, so 200 tasks stay small. */
 export const externalSymbol = raw(
-  '<svg width="0" height="0" class="visually-hidden" aria-hidden="true" focusable="false"><symbol id="icon-external" viewBox="0 0 16 16"><path d="M9 2h5v5M14 2 7.5 8.5M12 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>',
+  '<svg width="0" height="0" class="visually-hidden" aria-hidden="true" focusable="false"><symbol id="icon-external" viewBox="0 0 16 16"><path fill="currentColor" d="M3.75 2h3.5a.75.75 0 0 1 0 1.5h-3.5a.25.25 0 0 0-.25.25v8.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-3.5a.75.75 0 0 1 1.5 0v3.5A1.75 1.75 0 0 1 12.25 14h-8.5A1.75 1.75 0 0 1 2 12.25v-8.5C2 2.784 2.784 2 3.75 2Zm6.854-1h4.146a.25.25 0 0 1 .25.25v4.146a.25.25 0 0 1-.427.177L13.03 4.03 9.28 7.78a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042l3.75-3.75-1.543-1.543A.25.25 0 0 1 10.604 1Z"/></symbol></svg>',
 )
 
 const ICON = raw('<svg class="external-icon" aria-hidden="true"><use href="#icon-external"/></svg>')
