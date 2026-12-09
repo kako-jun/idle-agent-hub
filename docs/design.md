@@ -785,7 +785,7 @@ Capacity: 576 users and 432 repositories a day.
 
 There are no POST routes and no forms. The scheduled handler is not reachable over HTTP in production (`/cdn-cgi/local/scheduled` exists only in `wrangler dev`).
 
-A "page path" is an unknown path asked for with `GET` or `HEAD` that is not under `/api/` or `/graph/` and whose last segment has no dot (a dot means a file, such as a missing asset). Its page says `Page not found`, links to `/`, uses `/style.css` and the HTML headers of 9.1, and loads no script.
+A "page path" is an unknown path asked for with `GET` or `HEAD` that is not under `/api/` or `/graph/` and whose last segment has no dot or ends in `.html` or `.htm` (any other dot means a file, such as a missing asset). Its page says `Page not found`, links to `/`, uses `/style.css` and the HTML headers of 9.1, and loads no script.
 
 ### 7.1 `/api/tasks.json`
 

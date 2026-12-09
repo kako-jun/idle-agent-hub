@@ -51,16 +51,16 @@ const unescape = (text: string) =>
 
 const count = (haystack: string, needle: string) => haystack.split(needle).length - 1
 
+const HTML_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; " +
+  "form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+
 test('/ is 200 HTML with the tagline, strict headers and short caching', async () => {
   const response = await app.request('/', {}, env())
   assert.equal(response.status, 200)
   assert.match(response.headers.get('Content-Type')!, /^text\/html/)
   assert.equal(response.headers.get('Cache-Control'), 'public, max-age=60')
-  assert.equal(
-    response.headers.get('Content-Security-Policy'),
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; " +
-      "form-action 'none'; frame-ancestors 'none'; object-src 'none'",
-  )
+  assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP)
   assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
   assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
   const html = await response.text()
@@ -280,12 +280,15 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
 })
 
 test('an unknown page path is a 404 page in the site style that links home', async () => {
-  for (const path of ['/nope', '/nope/', '/a/b', '/api', '/__scheduled', '/v1.2/nope']) {
+  const paths = ['/nope', '/nope/', '/a/b', '/api', '/v1.2/nope', '/nope.html', '/index.HTM']
+  // Not reachable over HTTP: these must not run the collector.
+  paths.push('/__scheduled', '/cdn-cgi/local/scheduled')
+  for (const path of paths) {
     const response = await app.request(path, {}, env())
     assert.equal(response.status, 404, path)
     assert.match(response.headers.get('Content-Type')!, /^text\/html/, path)
     assert.equal(response.headers.get('Cache-Control'), 'no-store')
-    assert.match(response.headers.get('Content-Security-Policy')!, /style-src 'self'/)
+    assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP)
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
     assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
     const body = await response.text()

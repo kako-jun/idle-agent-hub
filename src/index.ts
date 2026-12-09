@@ -87,9 +87,9 @@ app.get('/graph/*', async (c) => {
   return c.body(graphSvg(levels, c.req.query('weeks') === '26' ? 26 : 53))
 })
 
-// A page is what a person opens: not the API, not a graph image, not a file name.
+// A page is what a person opens: not the API, not a graph image, not a file other than HTML.
 function isPagePath(path: string): boolean {
-  return !/^\/(api|graph)\//.test(path) && !/\.[^/]*$/.test(path)
+  return !/^\/(api|graph)\//.test(path) && !/\.(?!html?$)[^/.]*$/i.test(path)
 }
 
 app.notFound((c) => {
