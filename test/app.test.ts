@@ -492,12 +492,43 @@ test('task facts have GitHub-style icons with a spoken meaning; large counts are
   ])
 })
 
-test('every language colour class in LANGUAGE_CLASS exists in style.css', async () => {
+test('every language colour class in LANGUAGE_CLASS exists in style.css with the linguist colour', async () => {
   const { readFileSync } = await import('node:fs')
   const { LANGUAGE_CLASS } = await import('../src/render/icons.ts')
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  // github-linguist languages.yml `color` values, taken on 2026-12-09.
+  const LINGUIST: Record<string, string> = {
+    TypeScript: '#3178c6',
+    JavaScript: '#f1e05a',
+    Python: '#3572A5',
+    Rust: '#dea584',
+    Go: '#00ADD8',
+    Java: '#b07219',
+    C: '#555555',
+    'C++': '#f34b7d',
+    'C#': '#7355dd',
+    Ruby: '#701516',
+    PHP: '#4F5D95',
+    Swift: '#F05138',
+    Kotlin: '#A97BFF',
+    Shell: '#89e051',
+    HTML: '#e34c26',
+    Svelte: '#ff3e00',
+    Dart: '#00B4AB',
+    Vue: '#41b883',
+    CSS: '#663399',
+    Lua: '#000080',
+    Zig: '#ec915c',
+    Scala: '#c22d40',
+    Nix: '#7e7eff',
+    Dockerfile: '#384d54',
+    'Jupyter Notebook': '#DA5B0B',
+  }
+  assert.deepEqual(Object.keys(LANGUAGE_CLASS).sort(), Object.keys(LINGUIST).sort())
   for (const [language, cls] of Object.entries(LANGUAGE_CLASS)) {
-    assert.match(css, new RegExp(`\\.${cls}\\s*\\{[^}]*background:\\s*#[0-9a-fA-F]{6}`), language)
+    const m = css.match(new RegExp(`\\.${cls}\\s*\\{[^}]*?background:\\s*(#[0-9a-fA-F]{6})`))
+    assert.ok(m, `${language}: no colour rule for .${cls}`)
+    assert.equal(m[1].toLowerCase(), LINGUIST[language].toLowerCase(), language)
   }
 })
 

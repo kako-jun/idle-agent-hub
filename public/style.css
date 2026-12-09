@@ -447,7 +447,7 @@ body:has(#copy-status:not(:empty)) {
 }
 
 .lang-csharp {
-  background: #178600;
+  background: #7355dd;
 }
 
 .lang-ruby {

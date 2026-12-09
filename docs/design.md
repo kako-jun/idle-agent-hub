@@ -732,7 +732,7 @@ Latency while volumes are small: a label or a closed issue is seen within about 
 | REST (`core`)    | 5,000/h                                        | at most 3 renderings and 3 commit graphs per run                                                             |
 | CPU              | 10 ms                                          | bounds: 25 labelled issues, 50 repositories, 3 × 128 KiB of README, 3 × 512 KiB of HTML, 90 issues           |
 
-CPU measured locally (section 2): about 3 ms with small inputs, 8 ms with 65 KB issue bodies, 21 ms with every input at its bound. Rendering the page with 200 tasks takes about 1 ms (about 285 KB of HTML).
+CPU measured locally (section 2): about 3 ms with small inputs, 8 ms with 65 KB issue bodies, 21 ms with every input at its bound. Rendering the page with 200 tasks takes milliseconds (low tens of ms in one measurement; about 422 KB of HTML, about 12 KB gzipped).
 
 Label capacity: 25 per run, so a sweep of more than about 900 labelled issues takes longer than `STALE_AFTER` and part of them is hidden part of the time.
 
