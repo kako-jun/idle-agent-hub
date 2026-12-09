@@ -1134,7 +1134,7 @@ Manual verification before calling the prototype done (project rule: completion 
 
 ### 10.6 Deployment (by the owner; not part of this prototype)
 
-The steps (D1 create and migrations, the read-only `GITHUB_TOKEN` secret, deploy and custom domain, cron check, optional Workers Builds, `/terms`) live in [operations.md](operations.md#deployment-steps-14-done-and-the-worker-deployed-2026-12-09-left-the-workers-builds-link-and-the-first-run-check), the single source.
+The steps (D1 create and migrations, the read-only `GITHUB_TOKEN` secret, deploy and custom domain, cron check, optional Workers Builds, `/terms`) live in [operations.md](operations.md) (section "Deployment"), the single source.
 
 ## 11. Open decisions for the owner
 
