@@ -70,6 +70,7 @@ test('rule 5: without a documented procedure, use only check commands from confi
     'if there is no documented procedure (for example, no CONTRIBUTING),',
     "use only the build, test, lint and type-check commands from the project's own config or CI,",
     'never deploy, publish or release steps, and say which; if there are none, say so.',
+    'If the diff changes afterwards, re-run the checks, or say which results predate the change.',
   )
 })
 
