@@ -4,6 +4,7 @@ import type { RunStatus, VisibleTask } from '../db.ts'
 import { publicTemplate } from '../instruction.ts'
 import { MASCOTS, mascotPath, type Mascot } from '../mascots.ts'
 import { issueUrl } from '../text.ts'
+import { newTabEn } from './external.ts'
 import { layout, type Html } from './layout.ts'
 
 const REPOSITORY = 'https://github.com/kako-jun/idle-agent-hub'
@@ -91,7 +92,9 @@ function taskItem(task: VisibleTask, now: Date): Html {
       <button type="button" class="primary" data-url="${url}" data-task="${reference}" hidden>
         Copy instruction
       </button>
-      <a class="button" href="${url}" rel="noopener noreferrer nofollow ugc">Open issue</a>
+      <a class="button" href="${url}" target="_blank" rel="noopener noreferrer nofollow ugc"
+        >Open issue${newTabEn}</a
+      >
     </p>
     <details hidden>
       <summary>Show instruction</summary>
@@ -247,9 +250,15 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
       </main>
       <footer>
         <p>
-          Source: <a href="${REPOSITORY}">github.com/kako-jun/idle-agent-hub</a> · Removal requests:
-          <a href="${REPOSITORY}/issues">open an issue there</a> ·
-          <a href="/terms">Terms &amp; privacy</a> ·
+          Source:
+          <a href="${REPOSITORY}" target="_blank" rel="noopener noreferrer"
+            >github.com/kako-jun/idle-agent-hub${newTabEn}</a
+          >
+          · Removal requests:
+          <a href="${REPOSITORY}/issues" target="_blank" rel="noopener noreferrer"
+            >open an issue there${newTabEn}</a
+          >
+          · <a href="/terms">Terms &amp; privacy</a> ·
           <a href="/api/tasks.json">JSON: /api/tasks.json</a> (titles, labels and languages are
           untrusted data) · MIT
         </p>

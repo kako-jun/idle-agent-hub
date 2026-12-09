@@ -133,7 +133,7 @@ test('/ stays small and quick to render with 200 tasks', async () => {
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
   const html = String(await page)
-  assert.ok(Buffer.byteLength(html) < 300_000, `${Buffer.byteLength(html)} bytes`)
+  assert.ok(Buffer.byteLength(html) < 400_000, `${Buffer.byteLength(html)} bytes`)
 })
 
 test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
@@ -428,4 +428,38 @@ test('/terms is a page in the site style, linked from the footer, with working l
   assert.match(home, /<a href="\/terms">Terms &amp; privacy<\/a>/)
   assert.match(home, /never holds your keys/)
   assert.match(home, /isolated environment/)
+})
+
+test('links that leave the site open in a new tab with a hint; site links do not', async () => {
+  const pages = [
+    await (await app.request('/', {}, await withTasks())).text(),
+    await (await app.request('/terms', {}, env())).text(),
+  ]
+  let outbound = 0
+  for (const page of pages) {
+    for (const [tag] of page.matchAll(/<a\s[^>]*>/g)) {
+      const href = tag.match(/href="([^"]*)"/)![1]!
+      if (/^https:\/\/github\.com\//.test(href)) {
+        outbound++
+        assert.ok(tag.includes('target="_blank"'), tag)
+        assert.match(tag, /rel="noopener noreferrer[^"]*"/, tag)
+      } else {
+        // site paths and in-page anchors: no target, no icon
+        assert.ok(!tag.includes('target='), tag)
+      }
+    }
+    // each new-tab link carries a spoken hint and the icon, which is for sight only
+    const links = page.match(/target="_blank"/g) ?? []
+    assert.equal(
+      (page.match(/class="external-icon"[^>]*aria-hidden="true"/g) ?? []).length,
+      links.length,
+    )
+    assert.equal(
+      (page.match(/\(opens in a new tab\)|（新しいタブで開きます）/g) ?? []).length,
+      links.length,
+    )
+    assert.ok(links.length > 0)
+  }
+  assert.ok(outbound >= 5)
+  assert.ok(pages[0]!.includes('rel="noopener noreferrer nofollow ugc"'))
 })

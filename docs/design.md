@@ -820,7 +820,7 @@ A "page path" is an unknown path asked for with `GET` or `HEAD` that is not unde
 
 ### 7.2 The page (`/`)
 
-Single page, top to bottom. All text visible without hovering; the only collapsible element is each task's instruction (`<details>`). The instruction is printed once, in section C; tasks carry only their issue address, so 200 tasks stay under 300 KB.
+Single page, top to bottom. All text visible without hovering; the only collapsible element is each task's instruction (`<details>`). The instruction is printed once, in section C; tasks carry only their issue address, so 200 tasks stay under 400 KB.
 
 ```
 [ top artwork: four mascots in the corners, signal lines crossing in the middle ]
@@ -896,7 +896,7 @@ Familiar to people who use GitHub, and plainly an unofficial, casual place. No G
 - Colours: page `#0d1117`, panels `#161b22`, borders `#30363d`, text `#e6edf3`, muted `#8b949e`, links `#2f81f7`, primary button `#238636` with white text. Text contrast is at least 4.5:1 (a test computes it).
 - Font: the system sans-serif stack, 14 px, line-height 1.5. Monospace only for commands, snippets and the instruction text.
 - 6 px radius. The task list is one bordered box with a header row (`N tasks`, last check) and a border between rows, like an issue list. Labels and `welcomes agents` are rounded outline pills.
-- Buttons: "Copy instruction" is the primary button, "Open issue" a secondary one; at least 44 px tall; `:focus-visible` 2 px outline.
+- Buttons: "Copy instruction" is the primary button, "Open issue" a secondary one; at least 44 px tall; `:focus-visible` 2 px outline. The external-link icon is 1em, in the text colour, after the label.
 - Layout: one column, at most 1012 px, padding 16 px; nothing overflows horizontally at 360 px; long titles and repository names wrap (`overflow-wrap: anywhere`).
 - Graph: below the task's facts, its label visible above it. Under 600 px the 26-week variant is used (`<picture>`).
 - Mascots: every `<img>` has `alt` text carrying the lettering; in "List your issue" it also describes the mascot. A task whose repository uses a mascot shows it 64 px at the right of the row; its `alt` is the lettering. The text badge shows no mascot. `welcomes agents` appears for any badge. In the JSON, `repo_badge` is true for any badge and `repo_mascot` is `mint`, `silver`, `navy`, `orange` or `null`.
@@ -949,7 +949,7 @@ The text deliberately does not reference this site's own instructions beyond the
 - `owner`: `^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`; `name`: `^[A-Za-z0-9._-]{1,100}$` and not `.` or `..`; `number`: positive safe integer; `databaseId`: positive safe integer. Failure → reject `malformed`.
 - Text fields stored for display (`title`, label names, language): turn newlines and tabs into spaces, remove all other C0/C1 control characters, every format character (`\p{Cf}`: bidi controls, zero-width characters, soft hyphen, …) and every default-ignorable code point (`\p{Default_Ignorable_Code_Point}`: the tag block, Hangul fillers, combining grapheme joiner, variation selectors, …) except U+FE0E and U+FE0F (a joined emoji falls apart into its parts, a subdivision flag into a black flag, and an ideographic or Mongolian variant into its base form; otherwise ordinary text is unchanged); collapse whitespace; truncate (title 300, label 50, language 40). Implemented as `sanitizeText(s, max)` in `src/text.ts`.
 - Rendering only through `hono/html` interpolation (escapes `& < > " '`). `raw()` is allowed only for constants defined in this repository. A test renders a title of `<img src=x onerror=alert(1)>"'&` and asserts the escaped form.
-- Links to GitHub are built from validated parts (`https://github.com/${owner}/${name}/issues/${number}`), never copied from API `url` fields. `rel="noopener noreferrer nofollow ugc"`.
+- Links to GitHub are built from validated parts (`https://github.com/${owner}/${name}/issues/${number}`), never copied from API `url` fields. `rel="noopener noreferrer nofollow ugc"`. Every link that leaves the site (the task's issue, the repository and its issues, in the footer and on /terms) opens in a new tab: `target="_blank"` with `rel="noopener noreferrer"` (tasks keep `nofollow ugc`), a visually hidden "(opens in a new tab)" (Japanese on the Japanese text) and the external-link icon, an inline SVG `<use>` of one symbol defined once in `layout` (`aria-hidden`, `currentColor`; no JavaScript, no extra file). Site paths and in-page anchors never get these.
 - Headers on every response (middleware, as in `kako-jun/mise`): `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'` for HTML, `default-src 'none'; frame-ancestors 'none'` for others; `X-Content-Type-Options: nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`.
 - Static assets are served without running the Worker, so `public/_headers` gives them the non-HTML CSP, `nosniff` and the referrer policy.
 - JSON responses use `c.json()`; no JSONP.

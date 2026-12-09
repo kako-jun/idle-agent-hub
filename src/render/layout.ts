@@ -1,4 +1,5 @@
 import { html } from 'hono/html'
+import { externalSymbol } from './external.ts'
 import type { HtmlEscapedString } from 'hono/utils/html'
 
 export type Html = HtmlEscapedString | Promise<HtmlEscapedString>
@@ -16,7 +17,7 @@ export function layout(title: string, body: Html, { script = true } = {}): Html 
         ${script ? html`<script src="/app.js" defer></script>` : ''}
       </head>
       <body>
-        ${body}
+        ${externalSymbol} ${body}
       </body>
     </html>`
 }

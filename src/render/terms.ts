@@ -1,5 +1,6 @@
 import { html } from 'hono/html'
 import { LABEL } from '../config.ts'
+import { newTabEn, newTabJa } from './external.ts'
 import { layout, type Html } from './layout.ts'
 
 const REPOSITORY = 'https://github.com/kako-jun/idle-agent-hub'
@@ -57,10 +58,12 @@ export function termsPage(): Html {
             Put <code>idle-agent-hub: no</code> on its own line in an issue body (that issue is not
             listed) or in your README (nothing from the repository is listed, except an issue
             labelled by someone with triage access; to stop that too, remove the label). Or
-            <a href="${REPOSITORY}/issues">open an issue in the project repository</a> and the
-            operator will remove it. An issue is also removed from the list when it is closed. A
-            README change can take up to 6 hours to be noticed; a label or a closed issue about 10
-            minutes.
+            <a href="${REPOSITORY}/issues" target="_blank" rel="noopener noreferrer"
+              >open an issue in the project repository${newTabEn}</a
+            >
+            and the operator will remove it. An issue is also removed from the list when it is
+            closed. A README change can take up to 6 hours to be noticed; a label or a closed issue
+            about 10 minutes.
           </p>
         </section>
 
@@ -104,7 +107,10 @@ export function termsPage(): Html {
             </li>
             <li>
               削除は、課題か README の <code>idle-agent-hub: no</code> の1行、または
-              <a href="${REPOSITORY}/issues">プロジェクトの Issue</a> で。
+              <a href="${REPOSITORY}/issues" target="_blank" rel="noopener noreferrer"
+                >プロジェクトの Issue${newTabJa}</a
+              >
+              で。
             </li>
             <li>
               課題を取る側は、隔離した環境で作業し、プロジェクトのコードは読んでから実行してください。
