@@ -287,14 +287,14 @@ test('an unknown page path is a 404 page in the site style that links home', asy
     const response = await app.request(path, {}, env())
     assert.equal(response.status, 404, path)
     assert.match(response.headers.get('Content-Type')!, /^text\/html/, path)
-    assert.equal(response.headers.get('Cache-Control'), 'no-store')
-    assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP)
-    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
-    assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
+    assert.equal(response.headers.get('Cache-Control'), 'no-store', path)
+    assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP, path)
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff', path)
+    assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin', path)
     const body = await response.text()
-    assert.match(body, /<link rel="stylesheet" href="\/style.css" \/>/)
-    assert.match(body, /Page not found/)
-    assert.match(body, /<a href="\/">/)
+    assert.match(body, /<link rel="stylesheet" href="\/style.css" \/>/, path)
+    assert.match(body, /Page not found/, path)
+    assert.match(body, /<a href="\/">/, path)
     // app.js expects the task list and would fail here.
     assert.ok(!body.includes('<script'), path)
   }
@@ -320,12 +320,13 @@ test('API, graph, asset paths and other methods stay 404 plain text, not cached'
     const response = await app.request(path, { method }, env())
     assert.equal(response.status, 404, `${method} ${path}`)
     assert.match(response.headers.get('Content-Type')!, /^text\/plain/, `${method} ${path}`)
-    assert.equal(response.headers.get('Cache-Control'), 'no-store')
+    assert.equal(response.headers.get('Cache-Control'), 'no-store', `${method} ${path}`)
     assert.equal(
       response.headers.get('Content-Security-Policy'),
       "default-src 'none'; frame-ancestors 'none'",
+      `${method} ${path}`,
     )
-    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff', `${method} ${path}`)
   }
 })
 
