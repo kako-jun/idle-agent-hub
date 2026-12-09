@@ -64,7 +64,9 @@ app.get('/api/tasks.json', async (c) => {
       language: task.primary_language,
       repo_badge: task.badge !== null,
       repo_mascot: task.badge === 'text' ? null : task.badge,
+      listed_by: task.listed_by,
       marked_at: task.marked_at,
+      created_at: task.issue_created_at,
       instruction: buildInstruction(task.owner, task.name, task.number, origin),
     })),
   })

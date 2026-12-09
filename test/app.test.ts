@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { runCollector } from '../src/collector.ts'
 import { app } from '../src/index.ts'
 import { buildInstruction, publicTemplate } from '../src/instruction.ts'
-import { FakeSource, issue, LABEL, ORIGIN } from './helpers/data.ts'
+import { BADGE_README, FakeSource, issue, LABEL, ORIGIN, ownIssue } from './helpers/data.ts'
 import { createTestDb } from './helpers/sqlite-d1.ts'
 
 const HOSTILE = `<img src=x onerror=alert(1)>"'&`
@@ -137,6 +137,35 @@ test('a task shows the mascot of its repository; the text badge shows only the m
   }
 })
 
+test('a badge-listed task says how it was listed', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 })])
+  source.readmeFor = () => ({ kind: 'found', texts: [BADGE_README] })
+  source.issuesFor = () => [ownIssue(2)]
+  await runCollector(db, source, new Date(), { siteOrigin: ORIGIN })
+  const html = await (await app.request('/', {}, env(db))).text()
+  assert.match(html, /opened \d+ days ago, listed by the README badge/)
+  const json = (await (await app.request('/api/tasks.json', {}, env(db))).json()) as any
+  assert.deepEqual(
+    json.tasks.map((t: any) => [t.number, t.listed_by, t.marked_at === null]),
+    [
+      [1, 'label', false],
+      [2, 'badge', true],
+    ],
+  )
+})
+
+test('the page explains what a badge does, next to every snippet, and what wins', async () => {
+  const text = (await (await app.request('/', {}, env())).text()).replace(/\s+/g, ' ')
+  // Four mascots and the plain text badge.
+  assert.equal(count(text, 'Adding this lists your own open, unassigned issues:'), 5)
+  assert.ok(text.includes('plain text badge. Adding this lists your own open, unassigned issues:'))
+  assert.ok(text.includes('or put a badge in your README to list your own open, unassigned'))
+  assert.ok(text.includes('The more specific choice wins'))
+  assert.ok(text.includes('even if your README says no'))
+  assert.ok(text.includes('even with a badge'))
+})
+
 test('the hidden attribute is honoured by the stylesheet', async () => {
   const { readFileSync } = await import('node:fs')
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
@@ -180,7 +209,9 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
       'language',
       'repo_badge',
       'repo_mascot',
+      'listed_by',
       'marked_at',
+      'created_at',
       'instruction',
     ])
     assert.equal(task.url, `https://github.com/example-org/tool/issues/${task.number}`)

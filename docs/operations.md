@@ -13,16 +13,16 @@ npm run db:seed:local              # blocklist entry used by the fixtures
 timeout 900 npm run dev            # scenario a, synthetic data
 ```
 
-The collector does not run by itself in local development. Trigger it from another terminal, twice
-(the fixtures span two search pages), then open <http://localhost:8787/>:
+The collector does not run by itself in local development. Trigger it from another terminal, six
+times (the fixtures span two search pages, and READMEs and badge repositories are read a few per
+run), then open <http://localhost:8787/>:
 
 ```sh
-curl -s http://localhost:8787/cdn-cgi/local/scheduled
-curl -s http://localhost:8787/cdn-cgi/local/scheduled
+for i in 1 2 3 4 5 6; do curl -s http://localhost:8787/cdn-cgi/local/scheduled; done
 ```
 
-Stop the server and run `timeout 900 npm run dev:b` with the same two calls to see removals: a
-closed issue, a removed label and a newly opted-out repository disappear.
+Stop the server and run `timeout 900 npm run dev:b` with the same calls to see removals: closed
+issues, a removed label and a removed badge disappear, while labelled issues stay.
 
 The local database lives under `.wrangler/` and keeps its rows between runs. Until the first
 deployment the schema is edited in place (`migrations/0001_init.sql`), so delete `.wrangler/` if it

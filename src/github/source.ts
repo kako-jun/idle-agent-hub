@@ -7,6 +7,9 @@ export type SearchPage = {
   rateResetAt: string
 }
 
+/** One page of the repository search for the badge address. The nodes are only candidates. */
+export type RepoPage = Omit<SearchPage, 'issueCount'>
+
 export type ReadmeRequest = { id: number; owner: string; name: string }
 
 export type ReadmeResult = { repoId: number } & (
@@ -17,9 +20,18 @@ export type ReadmeResult = { repoId: number } & (
   | { kind: 'error' } // GitHub reported an error for this repository only
 )
 
+export type IssuesResult = { repoId: number } & (
+  | { kind: 'found'; repository: unknown; issues: unknown[] } // newest open, unassigned issues
+  | { kind: 'gone' }
+  | { kind: 'error' }
+)
+
+/** Every method throws SourceError. */
 export interface GitHubSource {
-  searchPage(after: string | null): Promise<SearchPage> // throws SourceError
-  readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]> // throws SourceError
+  searchPage(after: string | null): Promise<SearchPage>
+  repoSearchPage(host: string, after: string | null): Promise<RepoPage>
+  readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]>
+  openIssues(repos: ReadmeRequest[]): Promise<IssuesResult[]>
 }
 
 export class SourceError extends Error {

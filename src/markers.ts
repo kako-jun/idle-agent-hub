@@ -1,5 +1,5 @@
 import { LABEL, MAX_TASKS_PER_REPO } from './config.ts'
-import type { BlockEntry, MarkerBasis, RepoRow, TaskRow } from './db.ts'
+import type { BadgeTaskRow, BlockEntry, MarkerBasis, RepoRow, TaskRow } from './db.ts'
 import { BADGES, type Badge } from './mascots.ts'
 import { iso, isOwner, isPositiveInt, isRepoName, sanitizeText } from './text.ts'
 
@@ -14,17 +14,66 @@ export function hasOptOut(markdown: string): boolean {
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
- * The first of BADGES (on our own host) that appears in the text. The URL must start where a URL can start (so that another
- * host, or our address inside another URL, does not count) and end where the path ends.
+ * The parts of a README that are displayed: without code blocks, comments and code spans. A badge
+ * shown as an example, or commented out, is not a badge.
+ */
+function displayedText(markdown: string): string {
+  const kept: string[] = []
+  let fence: string | null = null
+  let indented = false
+  let blank = true
+  for (const line of markdown.replace(/^﻿/, '').split(/\r?\n/)) {
+    const mark = /^[ \t>]*(`{3,}|~{3,})/.exec(line)?.[1]
+    if (fence) {
+      if (mark?.startsWith(fence)) fence = null
+      continue
+    }
+    if (mark) {
+      fence = mark
+      continue
+    }
+    indented = /^(?: {4}|\t)/.test(line) && (blank || indented)
+    blank = line.trim() === ''
+    if (!indented) kept.push(line)
+  }
+  return kept
+    .join('\n')
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
+    .replace(/<(pre|code)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
+    .replace(/(`+)(?:(?!\1)[^\n])+\1/g, ' ')
+}
+
+/** What must come right before the address for it to be used as an image. */
+const IMAGE_BEFORE = new RegExp(
+  [
+    String.raw`!\[[^\]\n]*\]\([ \t]*<?`, // ![alt](
+    String.raw`\ssrc(?:set)?[ \t]*=[ \t]*["']?`, // <img src=
+    String.raw`\.\.[ \t]+(?:\|[^|\n]*\|[ \t]+)?image::[ \t]+`, // reStructuredText
+    String.raw`(?:^|\n)[ \t]{0,3}\[[^\]\n]+\]:[ \t]*<?`, // [name]: (a reference definition)
+  ]
+    .map((form) => `(?:${form})$`)
+    .join('|'),
+  'i',
+)
+
+/**
+ * The first of BADGES (on our own host) shown as an image. Requiring image syntax right before the
+ * address also keeps out other hosts and our address inside another URL.
  */
 export function findBadge(markdown: string, siteOrigin: string): Badge | null {
-  const start = `(?<=^|[\\s"'(<\\[]|\\bsrc(?:set)?=)(?:(?:https?:)?//)?`
   const host = escapeRegExp(new URL(siteOrigin).host)
   const paths = BADGES.map(({ path }) => escapeRegExp(path)).join('|')
-  const end = `(?=$|[\\s"'()<>\\]?#])`
-  const match = new RegExp(`${start}${host}(${paths})${end}`, 'i').exec(markdown)
-  const found = match?.[1]?.toLowerCase()
-  return BADGES.find(({ path }) => path === found)?.badge ?? null
+  const address = new RegExp(`(?:(?:https?:)?//)?${host}(${paths})(?=$|[\\s"'()<>\\]?#])`, 'gi')
+  // Cheap way out for the usual README, which does not mention us at all.
+  if (!address.test(markdown)) return null
+  address.lastIndex = 0
+  const text = displayedText(markdown)
+  for (const match of text.matchAll(address)) {
+    if (!IMAGE_BEFORE.test(text.slice(Math.max(0, match.index - 300), match.index))) continue
+    const found = match[1]?.toLowerCase()
+    return BADGES.find(({ path }) => path === found)?.badge ?? null
+  }
+  return null
 }
 
 function isLabel(value: unknown): boolean {
@@ -87,7 +136,12 @@ export function decideAuthority(
 }
 
 export type Evaluation =
-  { accept: { task: TaskRow; repo: RepoRow } } | { reject: string; issueId?: number }
+  | { accept: { task: TaskRow; repo: RepoRow } }
+  // labelOnly: only the label listing is refused; the issue may still be listed by a badge.
+  | { reject: string; issueId?: number; labelOnly?: true }
+
+export type BadgeEvaluation =
+  { accept: BadgeTaskRow } | { reject: string; issueId?: number; remove?: true }
 
 function isBlocked(blocklist: BlockEntry[], owner: string, name: string, number: number): boolean {
   const values = {
@@ -104,62 +158,92 @@ function timestamp(value: unknown): string | null {
   return Number.isNaN(time) ? null : iso(new Date(time))
 }
 
+export type Repository = RepoRow & {
+  isPrivate: boolean
+  isArchived: boolean
+  isDisabled: boolean
+  isFork: boolean
+}
+
+/** Validate a repository object from GitHub. */
+export function evaluateRepository(value: unknown): Repository | null {
+  if (!isObject(value) || !isObject(value.owner)) return null
+  const owner = value.owner.login
+  const { name, databaseId, stargazerCount: stars, primaryLanguage: language } = value
+  const { isPrivate, isArchived, isDisabled, isFork } = value
+  if (
+    !isOwner(owner) ||
+    !isRepoName(name) ||
+    !isPositiveInt(databaseId) ||
+    typeof stars !== 'number' ||
+    !Number.isSafeInteger(stars) ||
+    !(language === null || (isObject(language) && typeof language.name === 'string')) ||
+    typeof isPrivate !== 'boolean' ||
+    typeof isArchived !== 'boolean' ||
+    typeof isDisabled !== 'boolean' ||
+    typeof isFork !== 'boolean'
+  ) {
+    return null
+  }
+  return {
+    id: databaseId,
+    owner,
+    name,
+    stars,
+    primary_language: language ? sanitizeText(language.name as string, 40) || null : null,
+    isPrivate,
+    isArchived,
+    isDisabled,
+    isFork,
+  }
+}
+
+type Issue = {
+  task: BadgeTaskRow
+  authorLogin: string | null
+  authorType: string | null
+  authorAssociation: string
+  labelNames: string[]
+}
+
 /**
- * Validate one search node and apply every gate. Nothing about its shape is trusted.
- * `sweepAccepted` (repository id to task ids accepted in this sweep) is updated on acceptance.
+ * Validate an issue and apply the gates that hold however it is listed. Nothing about its shape is
+ * trusted. A rejection with an issueId means that a stored task must be deleted.
  */
-export function evaluateIssue(
+function readIssue(
   node: unknown,
+  repository: Repository | null,
   blocklist: BlockEntry[],
-  sweepAccepted: Map<number, Set<number>>,
-): Evaluation {
+): { issue: Issue } | { reject: string; issueId?: number } {
   if (!isObject(node) || node.__typename !== 'Issue') return { reject: 'not_issue' }
   const issueId = node.databaseId
   if (!isPositiveInt(issueId)) return { reject: 'malformed' }
-  const reject = (reason: string): Evaluation => ({ reject: reason, issueId })
+  const reject = (reason: string) => ({ reject: reason, issueId })
 
-  const { repository, author, comments, labels, timelineItems } = node
+  const { author, comments, labels, number } = node
   if (
-    !isObject(repository) ||
-    !isObject(repository.owner) ||
+    !repository ||
     !(author === null || (isObject(author) && typeof author.login === 'string')) ||
     !isObject(comments) ||
     !isObject(labels) ||
-    !Array.isArray(labels.nodes) ||
-    !isObject(timelineItems) ||
-    !Array.isArray(timelineItems.nodes)
+    !Array.isArray(labels.nodes)
   ) {
     return reject('malformed')
   }
 
-  const owner = repository.owner.login
-  const name = repository.name
-  const repoId = repository.databaseId
-  const stars = repository.stargazerCount
-  const language = repository.primaryLanguage
-  const number = node.number
   const commentCount = comments.totalCount
   const createdAt = timestamp(node.createdAt)
   const updatedAt = timestamp(node.updatedAt)
   const labelNames = labels.nodes.map((label) => (isObject(label) ? label.name : null))
   if (
-    !isOwner(owner) ||
-    !isRepoName(name) ||
-    !isPositiveInt(repoId) ||
     !isPositiveInt(number) ||
-    typeof stars !== 'number' ||
-    !Number.isSafeInteger(stars) ||
     typeof commentCount !== 'number' ||
     !Number.isSafeInteger(commentCount) ||
-    !(language === null || (isObject(language) && typeof language.name === 'string')) ||
     typeof node.title !== 'string' ||
     typeof node.body !== 'string' ||
     typeof node.state !== 'string' ||
     typeof node.locked !== 'boolean' ||
     typeof node.authorAssociation !== 'string' ||
-    typeof repository.isPrivate !== 'boolean' ||
-    typeof repository.isArchived !== 'boolean' ||
-    typeof repository.isDisabled !== 'boolean' ||
     !createdAt ||
     !updatedAt ||
     !labelNames.every((label) => typeof label === 'string')
@@ -169,55 +253,110 @@ export function evaluateIssue(
 
   if (node.state !== 'OPEN') return reject('closed')
   if (node.locked) return reject('locked')
-  if (!labelNames.some(isLabel)) return reject('label_missing')
   if (repository.isPrivate) return reject('private')
   if (repository.isArchived) return reject('archived')
   if (repository.isDisabled) return reject('disabled')
   if (hasOptOut(node.body)) return reject('issue_opt_out')
-  if (isBlocked(blocklist, owner, name, number)) return reject('blocked')
+  if (isBlocked(blocklist, repository.owner, repository.name, number)) return reject('blocked')
 
-  const authority = decideAuthority(
-    findMarkerEvent(timelineItems.nodes),
-    author ? (author.login as string) : null,
-    node.authorAssociation,
-  )
-  if ('reject' in authority) return reject(authority.reject)
-  const markedAt = timestamp(authority.markedAt)
-  if (!markedAt) return reject('malformed')
-
-  const accepted = sweepAccepted.get(repoId) ?? new Set<number>()
-  if (!accepted.has(issueId) && accepted.size >= MAX_TASKS_PER_REPO) return reject('repo_cap')
-  accepted.add(issueId)
-  sweepAccepted.set(repoId, accepted)
-
-  const otherLabels = (labelNames as string[])
+  const otherLabels = labelNames
     .filter((label) => !isLabel(label))
-    .map((label) => sanitizeText(label, 50))
+    .map((label) => sanitizeText(label as string, 50))
     .filter((label) => label !== '')
     .slice(0, 8)
 
   return {
-    accept: {
-      repo: {
-        id: repoId,
-        owner,
-        name,
-        stars,
-        primary_language: language ? sanitizeText(language.name as string, 40) || null : null,
-      },
+    issue: {
       task: {
         id: issueId,
-        repo_id: repoId,
+        repo_id: repository.id,
         number,
         title: sanitizeText(node.title, 300) || '(no title)',
         labels_json: JSON.stringify(otherLabels),
         comment_count: commentCount,
         issue_created_at: createdAt,
         issue_updated_at: updatedAt,
+      },
+      authorLogin: author ? (author.login as string) : null,
+      authorType: author && typeof author.__typename === 'string' ? author.__typename : null,
+      authorAssociation: node.authorAssociation,
+      labelNames: labelNames as string[],
+    },
+  }
+}
+
+function repoRow({ id, owner, name, stars, primary_language }: Repository): RepoRow {
+  return { id, owner, name, stars, primary_language }
+}
+
+/**
+ * Should the label list this search node? `sweepAccepted` (repository id to task ids accepted in
+ * this sweep) is updated on acceptance.
+ */
+export function evaluateIssue(
+  node: unknown,
+  blocklist: BlockEntry[],
+  sweepAccepted: Map<number, Set<number>>,
+): Evaluation {
+  const repository = isObject(node) ? evaluateRepository(node.repository) : null
+  const read = readIssue(node, repository, blocklist)
+  if ('reject' in read) return read
+  const { task, authorLogin, authorAssociation, labelNames } = read.issue
+  const issueId = task.id
+  const labelOnly = (reason: string): Evaluation => ({ reject: reason, issueId, labelOnly: true })
+
+  const { timelineItems } = node as Record<string, unknown>
+  if (!isObject(timelineItems) || !Array.isArray(timelineItems.nodes)) {
+    return { reject: 'malformed', issueId }
+  }
+  if (!labelNames.some(isLabel)) return labelOnly('label_missing')
+  const authority = decideAuthority(
+    findMarkerEvent(timelineItems.nodes),
+    authorLogin,
+    authorAssociation,
+  )
+  if ('reject' in authority) return labelOnly(authority.reject)
+  const markedAt = timestamp(authority.markedAt)
+  if (!markedAt) return { reject: 'malformed', issueId }
+
+  const accepted = sweepAccepted.get(task.repo_id) ?? new Set<number>()
+  if (!accepted.has(issueId) && accepted.size >= MAX_TASKS_PER_REPO) return labelOnly('repo_cap')
+  accepted.add(issueId)
+  sweepAccepted.set(task.repo_id, accepted)
+
+  return {
+    accept: {
+      repo: repoRow(repository!),
+      task: {
+        ...task,
         marker_actor: sanitizeText(authority.actor, 50),
         marker_basis: authority.accept,
         marked_at: markedAt,
       },
     },
   }
+}
+
+/**
+ * Should the README badge of `repository` list this open issue? (docs/design.md 4.3) `remove`
+ * means that the task must go however it was listed.
+ */
+export function evaluateBadgeIssue(
+  node: unknown,
+  repository: Repository,
+  blocklist: BlockEntry[],
+): BadgeEvaluation {
+  const read = readIssue(node, repository, blocklist)
+  if ('reject' in read) {
+    return read.issueId === undefined ? read : { ...read, remove: true }
+  }
+  const { task, authorType, authorAssociation } = read.issue
+  const reject = (reason: string): BadgeEvaluation => ({ reject: reason, issueId: task.id })
+  // A fork's README was copied from its parent: its badge is not the fork owner's wish.
+  if (repository.isFork) return reject('fork')
+  const { assignees } = node as Record<string, unknown>
+  if (!isObject(assignees) || assignees.totalCount !== 0) return reject('assigned')
+  if (authorType !== 'User') return reject('bot_author')
+  if (!MAINTAINER_ASSOCIATIONS.has(authorAssociation)) return reject('outside_author')
+  return { accept: task }
 }

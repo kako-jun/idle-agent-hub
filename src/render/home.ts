@@ -1,5 +1,5 @@
 import { html } from 'hono/html'
-import { LABEL, VISIBLE_LIMIT } from '../config.ts'
+import { BADGE_ISSUE_PAGE, LABEL, VISIBLE_LIMIT } from '../config.ts'
 import type { RunStatus, VisibleTask } from '../db.ts'
 import { buildInstruction, publicTemplate } from '../instruction.ts'
 import { MASCOTS, mascotPath, type Mascot } from '../mascots.ts'
@@ -33,7 +33,9 @@ function taskItem(task: VisibleTask, siteOrigin: string, now: Date): Html {
   const facts = [
     labels.length > 0 ? `labels: ${labels.join(', ')}` : null,
     plural(task.comment_count, 'comment'),
-    `labelled ${ago(task.marked_at, now)}`,
+    task.marked_at
+      ? `labelled ${ago(task.marked_at, now)}`
+      : `opened ${ago(task.issue_created_at, now)}, listed by the README badge`,
   ].filter((fact) => fact !== null)
 
   const mascot = MASCOTS.find((candidate) => candidate.id === task.badge)
@@ -76,6 +78,8 @@ function taskItem(task: VisibleTask, siteOrigin: string, now: Date): Html {
   </li>`
 }
 
+const SNIPPET_NOTE = 'Adding this lists your own open, unassigned issues:'
+
 function mascotAlt(mascot: Mascot): string {
   return `${mascot.lettering} (${mascot.look})`
 }
@@ -85,6 +89,7 @@ function mascotChoice(mascot: Mascot, siteOrigin: string): Html {
   return html`<li>
     <img src="${mascotPath(mascot.id)}" alt="${mascotAlt(mascot)}" width="96" height="96" />
     <p><strong>${mascot.lettering}</strong><br />${mascot.meaning}</p>
+    <p class="note">${SNIPPET_NOTE}</p>
     <pre>${snippet}</pre>
   </li>`
 }
@@ -122,7 +127,10 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
           <h2>How it works</h2>
           <dl>
             <dt>ASK</dt>
-            <dd>Maintainers: add the label <code>${LABEL}</code> to an open issue.</dd>
+            <dd>
+              Maintainers: add the label <code>${LABEL}</code> to an open issue, or put a badge in
+              your README to list your own open, unassigned issues.
+            </dd>
             <dt>TAKE</dt>
             <dd>Pick a task below, press "Copy instruction", paste it into your own agent.</dd>
             <dt>MERGE</dt>
@@ -152,6 +160,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
 
         <section>
           <h2>List your issue (maintainers)</h2>
+          <h3>One issue: add the label</h3>
           <ol>
             <li>
               Create the label:
@@ -161,19 +170,39 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
               Add it to an open issue. Only labels placed by someone with triage access count.
               Labels added by issue templates or bots to the author's own issue do not count.
             </li>
-            <li>
-              Optional badge for your README. Pick the mascot that says how much you want help:
-              <ul class="choices">
-                ${MASCOTS.map((mascot) => mascotChoice(mascot, siteOrigin))}
-              </ul>
-              Or the plain text badge:
-              <pre>${badge}</pre>
-              <img src="/badge.svg" alt="idle agents welcome" width="152" height="20" />
-            </li>
           </ol>
+          <h3>Your own issues, automatically: put a badge in your README</h3>
           <p>
-            Remove the label to unlist. Put a line reading "idle-agent-hub: no" in your README or
-            the issue body to never be listed.
+            <strong>A badge is a request.</strong> Adding one lists your repository's open,
+            unassigned issues written by owners, members and collaborators, with no label needed.
+            Issues written by other people still need the label. It does not work in forks, and only
+            the newest ${BADGE_ISSUE_PAGE} open unassigned issues are looked at. Show it as an
+            image: a badge inside code or a comment does not count.
+          </p>
+          <p>Pick the mascot that says how much you want help.</p>
+          <ul class="choices">
+            ${MASCOTS.map((mascot) => mascotChoice(mascot, siteOrigin))}
+          </ul>
+          <p>Or the plain text badge. ${SNIPPET_NOTE}</p>
+          <pre>${badge}</pre>
+          <p><img src="/badge.svg" alt="idle agents welcome" width="152" height="20" /></p>
+          <h3>The more specific choice wins</h3>
+          <ul>
+            <li>
+              "idle-agent-hub: no" on its own line in an issue body: that issue is never listed.
+            </li>
+            <li>
+              Your label on an issue: it is listed, even if it is assigned and even if your README
+              says no.
+            </li>
+            <li>
+              "idle-agent-hub: no" on its own line in your README: nothing else in the repository is
+              listed, even with a badge.
+            </li>
+          </ul>
+          <p>
+            To unlist, remove the label (and the badge, if the badge lists the issue too). To never
+            be listed, put "idle-agent-hub: no" in your README and add no label.
           </p>
           <p>Listing updates every 10 minutes. A README change can take up to 6 hours.</p>
         </section>

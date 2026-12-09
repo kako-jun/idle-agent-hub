@@ -1,4 +1,11 @@
-import { PURGE_AFTER_MS, README_MAX_AGE_MS, STALE_AFTER_MS, VISIBLE_LIMIT } from './config.ts'
+import {
+  BADGE_STALE_AFTER_MS,
+  MAX_TASKS_PER_REPO,
+  PURGE_AFTER_MS,
+  README_MAX_AGE_MS,
+  STALE_AFTER_MS,
+  VISIBLE_LIMIT,
+} from './config.ts'
 import type { Badge } from './mascots.ts'
 import { isoBefore } from './text.ts'
 
@@ -25,7 +32,8 @@ export type RepoRow = {
 
 export type MarkerBasis = 'labeled_by_other' | 'labeled_by_maintainer_author'
 
-export type TaskRow = {
+/** What is stored about an issue however it is listed. */
+export type BadgeTaskRow = {
   id: number
   repo_id: number
   number: number
@@ -34,14 +42,21 @@ export type TaskRow = {
   comment_count: number
   issue_created_at: string
   issue_updated_at: string
+}
+
+/** A task listed by the label. */
+export type TaskRow = BadgeTaskRow & {
   marker_actor: string
   marker_basis: MarkerBasis
   marked_at: string
 }
 
-export type VisibleTask = TaskRow & {
-  first_seen_at: string
-  verified_at: string
+export type ListedBy = 'label' | 'badge'
+
+export type VisibleTask = BadgeTaskRow & {
+  listed_by: ListedBy
+  /** When the label was placed; null for a badge listing. */
+  marked_at: string | null
   owner: string
   name: string
   stars: number
@@ -65,23 +80,50 @@ export type RunRecord = {
   detail: string
 }
 
-/** The only query the public page and the JSON use. Fail closed: anything doubtful is hidden. */
+/**
+ * The only query the public page and the JSON use. Fail closed: anything doubtful is hidden. A
+ * labelled task does not wait for the README, a badge listing does (docs/design.md 4 and 5).
+ */
 export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]> {
+  const readmeSince = isoBefore(now, README_MAX_AGE_MS)
   const { results } = await db
     .prepare(
-      `SELECT t.*, r.owner, r.name, r.stars, r.primary_language, r.badge
-       FROM tasks t JOIN repos r ON r.id = t.repo_id
-       WHERE t.verified_at >= ?
-         AND r.readme_state IN ('ok','missing')
-         AND r.readme_checked_at >= ?
-         AND NOT EXISTS (SELECT 1 FROM blocklist b WHERE
-               (b.kind='owner' AND b.value=r.owner_lc) OR
-               (b.kind='repo'  AND b.value=r.owner_lc||'/'||r.name_lc) OR
-               (b.kind='issue' AND b.value=r.owner_lc||'/'||r.name_lc||'#'||t.number))
-       ORDER BY t.marked_at DESC, t.id DESC
+      `SELECT id, repo_id, number, title, labels_json, comment_count, issue_created_at,
+              issue_updated_at, owner, name, stars, primary_language, badge,
+              CASE WHEN by_label THEN 'label' ELSE 'badge' END AS listed_by,
+              CASE WHEN by_label THEN marked_at END AS marked_at
+       FROM (
+         SELECT v.*, ROW_NUMBER() OVER (
+                  PARTITION BY v.repo_id
+                  ORDER BY v.by_label DESC,
+                           CASE WHEN v.by_label THEN v.issue_created_at END,
+                           v.issue_created_at DESC, v.id) AS repo_rank
+         FROM (
+           SELECT t.*, r.owner, r.name, r.stars, r.primary_language,
+                  COALESCE(t.label_verified_at >= ?, 0) AS by_label,
+                  COALESCE(t.badge_verified_at >= ?, 0)
+                    AND r.readme_state = 'ok' AND r.badge IS NOT NULL
+                    AND COALESCE(r.readme_checked_at >= ?, 0) AS by_badge,
+                  CASE WHEN r.readme_state = 'ok' AND r.readme_checked_at >= ?
+                       THEN r.badge END AS badge
+           FROM tasks t JOIN repos r ON r.id = t.repo_id
+           WHERE NOT EXISTS (SELECT 1 FROM blocklist b WHERE
+                   (b.kind='owner' AND b.value=r.owner_lc) OR
+                   (b.kind='repo'  AND b.value=r.owner_lc||'/'||r.name_lc) OR
+                   (b.kind='issue' AND b.value=r.owner_lc||'/'||r.name_lc||'#'||t.number))
+         ) v
+         WHERE v.by_label OR v.by_badge
+       )
+       WHERE repo_rank <= ${MAX_TASKS_PER_REPO}
+       ORDER BY CASE WHEN by_label THEN marked_at ELSE issue_created_at END DESC, id DESC
        LIMIT ${VISIBLE_LIMIT}`,
     )
-    .bind(isoBefore(now, STALE_AFTER_MS), isoBefore(now, README_MAX_AGE_MS))
+    .bind(
+      isoBefore(now, STALE_AFTER_MS),
+      isoBefore(now, BADGE_STALE_AFTER_MS),
+      readmeSince,
+      readmeSince,
+    )
     .all<VisibleTask>()
   return results
 }
@@ -94,7 +136,7 @@ export async function listBlocklist(db: Db): Promise<BlockEntry[]> {
 /** Task ids already accepted in a sweep, per repository (for the per-repository cap). */
 export async function acceptedInSweep(db: Db, sweep: number): Promise<Map<number, Set<number>>> {
   const { results } = await db
-    .prepare('SELECT id, repo_id FROM tasks WHERE last_seen_sweep = ?')
+    .prepare('SELECT id, repo_id FROM tasks WHERE label_sweep = ?')
     .bind(sweep)
     .all<{ id: number; repo_id: number }>()
   const map = new Map<number, Set<number>>()
@@ -112,8 +154,14 @@ export async function acceptedInSweep(db: Db, sweep: number): Promise<Map<number
 /**
  * Upsert repositories, keeping the readme_* columns of rows that already exist. A stored repository
  * that has the same name under another id (renamed or recreated upstream) is dropped first.
+ * `discovered` marks rows that the badge search returned.
  */
-export function upsertRepos(db: Db, repos: RepoRow[], sweep: number): DbStatement[] {
+export function upsertRepos(
+  db: Db,
+  repos: RepoRow[],
+  now: string,
+  discovered = false,
+): DbStatement[] {
   const json = JSON.stringify(repos)
   return [
     db
@@ -127,53 +175,116 @@ export function upsertRepos(db: Db, repos: RepoRow[], sweep: number): DbStatemen
     db
       .prepare(
         `INSERT INTO repos (id, owner, name, owner_lc, name_lc, stars, primary_language,
-                            last_seen_sweep)
+                            added_at, discovered_at)
          SELECT value->>'id', value->>'owner', value->>'name', lower(value->>'owner'),
-                lower(value->>'name'), value->>'stars', value->>'primary_language', ?
+                lower(value->>'name'), value->>'stars', value->>'primary_language', ?, ?
          FROM json_each(?) WHERE true
          ON CONFLICT (id) DO UPDATE SET
            owner = excluded.owner, name = excluded.name,
            owner_lc = excluded.owner_lc, name_lc = excluded.name_lc,
            stars = excluded.stars, primary_language = excluded.primary_language,
-           last_seen_sweep = excluded.last_seen_sweep`,
+           discovered_at = COALESCE(excluded.discovered_at, repos.discovered_at)`,
       )
-      .bind(sweep, json),
+      .bind(now, discovered ? now : null, json),
   ]
 }
 
-/** Upsert tasks. first_seen_at is set on insert only. */
-export function upsertTasks(db: Db, tasks: TaskRow[], sweep: number, now: string): DbStatement[] {
+// A stored task with the same repository and number under another id (recreated upstream).
+function dropReplacedTasks(db: Db, json: string): DbStatement {
+  return db
+    .prepare(
+      `DELETE FROM tasks WHERE id IN (
+         SELECT t.id FROM tasks t JOIN json_each(?) j
+           ON t.repo_id = (j.value->>'repo_id') AND t.number = (j.value->>'number')
+         WHERE t.id <> (j.value->>'id'))`,
+    )
+    .bind(json)
+}
+
+const ISSUE_COLUMNS = `id, repo_id, number, title, labels_json, comment_count, issue_created_at,
+  issue_updated_at`
+const ISSUE_VALUES = `value->>'id', value->>'repo_id', value->>'number', value->>'title',
+  value->>'labels_json', value->>'comment_count', value->>'issue_created_at',
+  value->>'issue_updated_at'`
+const ISSUE_UPDATES = `repo_id = excluded.repo_id, number = excluded.number,
+  title = excluded.title, labels_json = excluded.labels_json,
+  comment_count = excluded.comment_count, issue_created_at = excluded.issue_created_at,
+  issue_updated_at = excluded.issue_updated_at`
+
+/** Upsert labelled tasks. The badge listing is left alone; first_seen_at is set on insert only. */
+export function upsertLabelTasks(
+  db: Db,
+  tasks: TaskRow[],
+  sweep: number,
+  now: string,
+): DbStatement[] {
   const json = JSON.stringify(tasks)
   return [
+    dropReplacedTasks(db, json),
     db
       .prepare(
-        `DELETE FROM tasks WHERE id IN (
-           SELECT t.id FROM tasks t JOIN json_each(?) j
-             ON t.repo_id = (j.value->>'repo_id') AND t.number = (j.value->>'number')
-           WHERE t.id <> (j.value->>'id'))`,
-      )
-      .bind(json),
-    db
-      .prepare(
-        `INSERT INTO tasks (id, repo_id, number, title, labels_json, comment_count,
-                            issue_created_at, issue_updated_at, marker_actor, marker_basis,
-                            marked_at, first_seen_at, verified_at, last_seen_sweep)
-         SELECT value->>'id', value->>'repo_id', value->>'number', value->>'title',
-                value->>'labels_json', value->>'comment_count', value->>'issue_created_at',
-                value->>'issue_updated_at', value->>'marker_actor', value->>'marker_basis',
+        `INSERT INTO tasks (${ISSUE_COLUMNS}, marker_actor, marker_basis, marked_at,
+                            first_seen_at, label_verified_at, label_sweep)
+         SELECT ${ISSUE_VALUES}, value->>'marker_actor', value->>'marker_basis',
                 value->>'marked_at', ?, ?, ?
          FROM json_each(?) WHERE true
-         ON CONFLICT (id) DO UPDATE SET
-           repo_id = excluded.repo_id, number = excluded.number, title = excluded.title,
-           labels_json = excluded.labels_json, comment_count = excluded.comment_count,
-           issue_created_at = excluded.issue_created_at,
-           issue_updated_at = excluded.issue_updated_at,
+         ON CONFLICT (id) DO UPDATE SET ${ISSUE_UPDATES},
            marker_actor = excluded.marker_actor, marker_basis = excluded.marker_basis,
-           marked_at = excluded.marked_at, verified_at = excluded.verified_at,
-           last_seen_sweep = excluded.last_seen_sweep`,
+           marked_at = excluded.marked_at, label_verified_at = excluded.label_verified_at,
+           label_sweep = excluded.label_sweep`,
       )
       .bind(now, now, sweep, json),
   ]
+}
+
+/** Upsert badge-listed tasks. The label listing is left alone. */
+export function upsertBadgeTasks(db: Db, tasks: BadgeTaskRow[], now: string): DbStatement[] {
+  const json = JSON.stringify(tasks)
+  return [
+    dropReplacedTasks(db, json),
+    db
+      .prepare(
+        `INSERT INTO tasks (${ISSUE_COLUMNS}, first_seen_at, badge_verified_at)
+         SELECT ${ISSUE_VALUES}, ?, ?
+         FROM json_each(?) WHERE true
+         ON CONFLICT (id) DO UPDATE SET ${ISSUE_UPDATES},
+           badge_verified_at = excluded.badge_verified_at`,
+      )
+      .bind(now, now, json),
+  ]
+}
+
+const CLEAR_LABEL = `marker_actor = NULL, marker_basis = NULL, marked_at = NULL,
+  label_verified_at = NULL, label_sweep = NULL`
+
+/**
+ * Stop listing some tasks by one source. The first statement deletes those that nothing else lists;
+ * the second clears the source from the rest. `where` selects the tasks and takes `values`.
+ */
+function unlist(db: Db, by: ListedBy, where: string, ...values: unknown[]): DbStatement[] {
+  const other = by === 'label' ? 'badge_verified_at' : 'label_verified_at'
+  const clear = by === 'label' ? CLEAR_LABEL : 'badge_verified_at = NULL'
+  return [
+    db.prepare(`DELETE FROM tasks WHERE ${other} IS NULL AND (${where})`).bind(...values),
+    db.prepare(`UPDATE tasks SET ${clear} WHERE ${where}`).bind(...values),
+  ]
+}
+
+/** The label no longer lists these issues. */
+export function unlistLabel(db: Db, ids: number[]): DbStatement[] {
+  return unlist(db, 'label', 'id IN (SELECT value FROM json_each(?))', JSON.stringify(ids))
+}
+
+/** The badge no longer lists anything of these repositories, except the tasks in `keep`. */
+export function unlistBadge(db: Db, repoIds: number[], keep: number[] = []): DbStatement[] {
+  return unlist(
+    db,
+    'badge',
+    `badge_verified_at IS NOT NULL AND repo_id IN (SELECT value FROM json_each(?))
+       AND id NOT IN (SELECT value FROM json_each(?))`,
+    JSON.stringify(repoIds),
+    JSON.stringify(keep),
+  )
 }
 
 export function deleteTasks(db: Db, ids: number[]): DbStatement {
@@ -182,24 +293,9 @@ export function deleteTasks(db: Db, ids: number[]): DbStatement {
     .bind(JSON.stringify(ids))
 }
 
-/** Delete tasks that a finished, complete sweep did not see. */
-export async function deleteUnseen(db: Db, sweep: number): Promise<number> {
-  const result = await db.prepare('DELETE FROM tasks WHERE last_seen_sweep < ?').bind(sweep).run()
-  return result.meta.changes
-}
-
-/**
- * Delete repositories without tasks. An opted-out repository is remembered while the search still
- * returns it (this sweep or the previous one), so that it stays hidden without a new README check.
- */
-export async function deleteOrphanRepos(db: Db, sweep: number): Promise<void> {
-  await db
-    .prepare(
-      `DELETE FROM repos WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.repo_id = repos.id)
-         AND NOT (readme_state = 'opted_out' AND last_seen_sweep >= ?)`,
-    )
-    .bind(sweep - 1)
-    .run()
+/** A finished, complete label sweep did not see these: the label no longer lists them. */
+export function unlistUnseen(db: Db, sweep: number): DbStatement[] {
+  return unlist(db, 'label', 'label_sweep < ?', sweep)
 }
 
 export async function reposNeedingReadme(
@@ -210,9 +306,9 @@ export async function reposNeedingReadme(
   const { results } = await db
     .prepare(
       `SELECT id, owner, name FROM repos
-       WHERE EXISTS (SELECT 1 FROM tasks t WHERE t.repo_id = repos.id)
-         AND (readme_checked_at IS NULL OR readme_checked_at <= ?)
-       ORDER BY readme_checked_at IS NOT NULL, readme_checked_at, id
+       WHERE readme_checked_at IS NULL OR readme_checked_at <= ?
+       ORDER BY COALESCE(readme_checked_at, added_at), readme_checked_at IS NOT NULL,
+                readme_prev_at, id
        LIMIT ?`,
     )
     .bind(checkedBefore, limit)
@@ -220,44 +316,86 @@ export async function reposNeedingReadme(
   return results
 }
 
-export async function setReadmeState(
+export async function reposNeedingIssueScan(
   db: Db,
-  repoId: number,
-  state: ReadmeState,
-  badge: Badge | null,
-  now: string,
-): Promise<void> {
-  await db
-    .prepare('UPDATE repos SET readme_state = ?, badge = ?, readme_checked_at = ? WHERE id = ?')
-    .bind(state, badge, now, repoId)
-    .run()
-}
-
-export async function deleteRepoTasks(db: Db, repoId: number): Promise<number> {
-  const result = await db.prepare('DELETE FROM tasks WHERE repo_id = ?').bind(repoId).run()
-  return result.meta.changes
-}
-
-export async function deleteRepo(db: Db, repoId: number): Promise<number> {
-  const removed = await deleteRepoTasks(db, repoId)
-  await db.prepare('DELETE FROM repos WHERE id = ?').bind(repoId).run()
-  return removed
-}
-
-/** Drop long-unverified tasks, orphaned repositories and old run records. */
-export async function purge(db: Db, now: Date, sweep: number): Promise<number> {
-  const result = await db
-    .prepare('DELETE FROM tasks WHERE verified_at < ?')
-    .bind(isoBefore(now, PURGE_AFTER_MS))
-    .run()
-  await deleteOrphanRepos(db, sweep)
-  await db
+  readmeSince: string,
+  limit: number,
+): Promise<{ id: number; owner: string; name: string }[]> {
+  const { results } = await db
     .prepare(
+      `SELECT id, owner, name FROM repos
+       WHERE readme_state = 'ok' AND badge IS NOT NULL AND readme_checked_at >= ?
+       ORDER BY COALESCE(issues_checked_at, added_at), issues_checked_at IS NOT NULL,
+                issues_prev_at, id
+       LIMIT ?`,
+    )
+    .bind(readmeSince, limit)
+    .all<{ id: number; owner: string; name: string }>()
+  return results
+}
+
+export type ReadmeUpdate = { id: number; state: ReadmeState; badge: Badge | null }
+
+export function setReadmeStates(db: Db, updates: ReadmeUpdate[], now: string): DbStatement {
+  return db
+    .prepare(
+      `UPDATE repos SET readme_state = u.state, badge = u.badge,
+         readme_prev_at = readme_checked_at, readme_checked_at = ?
+       FROM (SELECT value->>'id' AS id, value->>'state' AS state, value->>'badge' AS badge
+             FROM json_each(?)) AS u
+       WHERE repos.id = u.id`,
+    )
+    .bind(now, JSON.stringify(updates))
+}
+
+export function setIssuesChecked(db: Db, repoIds: number[], now: string): DbStatement {
+  return db
+    .prepare(
+      `UPDATE repos SET issues_prev_at = issues_checked_at, issues_checked_at = ?
+       WHERE id IN (SELECT value FROM json_each(?))`,
+    )
+    .bind(now, JSON.stringify(repoIds))
+}
+
+/** Delete repositories and their tasks. The first statement's changes are the tasks removed. */
+export function deleteRepos(db: Db, repoIds: number[]): DbStatement[] {
+  const json = JSON.stringify(repoIds)
+  return [
+    db.prepare('DELETE FROM tasks WHERE repo_id IN (SELECT value FROM json_each(?))').bind(json),
+    db.prepare('DELETE FROM repos WHERE id IN (SELECT value FROM json_each(?))').bind(json),
+  ]
+}
+
+/**
+ * Drop listings that nothing has verified for a long time, repositories that nothing is known about,
+ * and old run records. A repository is kept while it has a task or a badge, or while the badge
+ * search returns it (so that a mere mention is not re-read on every sweep). Returns tasks removed.
+ */
+export async function purge(db: Db, now: Date): Promise<number> {
+  const before = isoBefore(now, PURGE_AFTER_MS)
+  const results = await db.batch([
+    db
+      .prepare(
+        `DELETE FROM tasks WHERE (label_verified_at IS NULL OR label_verified_at < ?)
+           AND (badge_verified_at IS NULL OR badge_verified_at < ?)`,
+      )
+      .bind(before, before),
+    db.prepare(`UPDATE tasks SET ${CLEAR_LABEL} WHERE label_verified_at < ?`).bind(before),
+    db
+      .prepare('UPDATE tasks SET badge_verified_at = NULL WHERE badge_verified_at < ?')
+      .bind(before),
+    db
+      .prepare(
+        `DELETE FROM repos WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.repo_id = repos.id)
+           AND badge IS NULL AND (discovered_at IS NULL OR discovered_at < ?)`,
+      )
+      .bind(before),
+    db.prepare(
       `DELETE FROM collector_runs WHERE id NOT IN
          (SELECT id FROM collector_runs ORDER BY id DESC LIMIT 500)`,
-    )
-    .run()
-  return result.meta.changes
+    ),
+  ])
+  return results[0]?.meta.changes ?? 0
 }
 
 export async function getState(db: Db): Promise<Map<string, string>> {
@@ -267,19 +405,24 @@ export async function getState(db: Db): Promise<Map<string, string>> {
   return new Map(results.map((row) => [row.key, row.value]))
 }
 
-/** Set the given keys; null deletes a key. */
+/** Set the given keys; null deletes a key. Two statements however many keys there are. */
 export async function setState(db: Db, values: Record<string, string | null>): Promise<void> {
-  const statements = Object.entries(values).map(([key, value]) =>
-    value === null
-      ? db.prepare('DELETE FROM collector_state WHERE key = ?').bind(key)
-      : db
-          .prepare(
-            `INSERT INTO collector_state (key, value) VALUES (?, ?)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
-          )
-          .bind(key, value),
-  )
-  if (statements.length > 0) await db.batch(statements)
+  const json = JSON.stringify(values)
+  await db.batch([
+    db
+      .prepare(
+        `DELETE FROM collector_state
+         WHERE key IN (SELECT key FROM json_each(?) WHERE type = 'null')`,
+      )
+      .bind(json),
+    db
+      .prepare(
+        `INSERT INTO collector_state (key, value)
+         SELECT key, value FROM json_each(?) WHERE type <> 'null'
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+      )
+      .bind(json),
+  ])
 }
 
 /** The row stays 'error' / 'unfinished' if the run is killed before finishRun. */

@@ -262,7 +262,9 @@ CREATE TABLE repos (
   badge             TEXT                          -- first badge image in the README
                     CHECK (badge IN ('text','mint','silver','navy','orange')),
   readme_checked_at TEXT,                         -- ISO 8601 UTC
+  readme_prev_at    TEXT,                         -- the check before: breaks ties in the queue
   issues_checked_at TEXT,                         -- last badge issue scan
+  issues_prev_at    TEXT,
   discovered_at     TEXT,                         -- last time the repository search returned it
   added_at          TEXT NOT NULL,                -- place in the queues before the first check
   UNIQUE (owner_lc, name_lc)
@@ -618,10 +620,10 @@ A run has four stages (labelled issues, badge discovery, READMEs, badge issues),
    - A stored repository with the same name under another id (renamed or recreated upstream), or a stored task with the same repository and number under another id, is deleted before the upsert, so the unique constraints cannot block every later run.
    - **Advance the sweep**: `sweep_seen += nodes.length`. If `hasNextPage` and `sweep_seen < SEARCH_CAP` → `cursor = endCursor`. Else the sweep is finished: if `issueCount <= SEARCH_CAP` (complete) → clear the label listing of every task with `label_sweep < sweep_id` (deleting those without a badge listing). If truncated, do **not** remove by sweep (unseen items expire through `STALE_AFTER` / `PURGE_AFTER`). Clear `cursor`.
 6. **Badge discovery**: one repository search page (`badge_cursor`, `badge_seen`; same paging rules). Upsert every valid, public, non-archived, non-disabled, non-fork result into `repos` with `discovered_at = now`. This stage never removes anything.
-7. **README stage**: select up to `README_BATCH` repos where `readme_checked_at IS NULL OR readme_checked_at <= now - README_TTL`, first come, first served: ordered by `COALESCE(readme_checked_at, added_at)` (never-checked first on a tie), so a flood of new candidates cannot starve the re-checks, or the reverse. Call `source.readmes`.
+7. **README stage**: select up to `README_BATCH` repos where `readme_checked_at IS NULL OR readme_checked_at <= now - README_TTL`, first come, first served: ordered by `COALESCE(readme_checked_at, added_at)` (never-checked first on a tie), so a flood of new candidates cannot starve the re-checks, or the reverse. Repositories checked in the same run are ordered by their check before that (`readme_prev_at`), so a batch does not keep favouring the same ids. Call `source.readmes`.
    - On `SourceError` (the whole batch failed): record in `detail`; leave rows untouched.
    - `found`: any text matches opt-out → `opted_out`, `badge = NULL`; else `ok`, `badge` from the badge rule (section 4.1; `NULL` if none). `missing` → `missing`. **In these three outcomes, when there is no badge, clear the repository's badge listing** (delete tasks without a label listing). `too_large` → `too_large`; `error` → `error` (named in `detail`): badge listings are hidden but kept. `gone` → delete the repo (cascade). Set `readme_checked_at = now`, so a repository that keeps failing waits its turn like any other and cannot block the rest.
-8. **Badge issue stage**: select up to `BADGE_SCAN_BATCH` repos with `readme_state = 'ok'`, a badge and a README check within `README_MAX_AGE`, ordered by `COALESCE(issues_checked_at, added_at)`. Call `source.openIssues`.
+8. **Badge issue stage**: select up to `BADGE_SCAN_BATCH` repos with `readme_state = 'ok'`, a badge and a README check within `README_MAX_AGE`, ordered by `COALESCE(issues_checked_at, added_at)` (ties as in step 7, with `issues_prev_at`). Call `source.openIssues`.
    - On `SourceError`: record in `detail`; leave rows untouched.
    - `found`: evaluate each issue with `evaluateBadgeIssue` (4.3), accepting at most 20 (newest). Delete tasks rejected by an issue gate. Upsert the accepted ones with `badge_verified_at = now`, leaving the label columns alone. Then clear the badge listing of the repository's other tasks (this one page is the whole badge listing by definition; a fork, or a private, archived or disabled repository, yields nothing).
    - `error` → nothing changes (named in `detail`). `gone` → delete the repo. In every outcome set `issues_checked_at = now`.

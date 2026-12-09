@@ -1,4 +1,4 @@
--- Repositories that currently have at least one candidate task.
+-- Repositories that have a task, a badge, or were returned by the badge search.
 CREATE TABLE repos (
   id                INTEGER PRIMARY KEY,          -- GitHub repository databaseId
   owner             TEXT NOT NULL,                -- as returned by GitHub (display case)
@@ -12,30 +12,37 @@ CREATE TABLE repos (
   badge             TEXT                          -- first badge image in the README
                     CHECK (badge IN ('text','mint','silver','navy','orange')),
   readme_checked_at TEXT,                         -- ISO 8601 UTC
-  last_seen_sweep   INTEGER NOT NULL,
+  readme_prev_at    TEXT,                         -- the check before: breaks ties in the queue
+  issues_checked_at TEXT,                         -- last badge issue scan
+  issues_prev_at    TEXT,
+  discovered_at     TEXT,                         -- last time the repository search returned it
+  added_at          TEXT NOT NULL,                -- place in the queues before the first check
   UNIQUE (owner_lc, name_lc)
 );
 
 -- One row per listed (or about-to-be-listed) issue.
 CREATE TABLE tasks (
-  id               INTEGER PRIMARY KEY,           -- GitHub issue databaseId
-  repo_id          INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
-  number           INTEGER NOT NULL CHECK (number > 0),
-  title            TEXT NOT NULL,                 -- sanitised, max 300 chars
-  labels_json      TEXT NOT NULL,                 -- JSON array of other label names, sanitised, max 8
-  comment_count    INTEGER NOT NULL DEFAULT 0,
-  issue_created_at TEXT NOT NULL,
-  issue_updated_at TEXT NOT NULL,
-  marker_actor     TEXT NOT NULL,                 -- login that placed the label
-  marker_basis     TEXT NOT NULL CHECK (marker_basis IN ('labeled_by_other','labeled_by_maintainer_author')),
-  marked_at        TEXT NOT NULL,                 -- createdAt of that LabeledEvent
-  first_seen_at    TEXT NOT NULL,
-  verified_at      TEXT NOT NULL,                 -- last time a search page confirmed it
-  last_seen_sweep  INTEGER NOT NULL,
-  UNIQUE (repo_id, number)
+  id                INTEGER PRIMARY KEY,          -- GitHub issue databaseId
+  repo_id           INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  number            INTEGER NOT NULL CHECK (number > 0),
+  title             TEXT NOT NULL,                -- sanitised, max 300 chars
+  labels_json       TEXT NOT NULL,                -- JSON array of other label names, sanitised, max 8
+  comment_count     INTEGER NOT NULL DEFAULT 0,
+  issue_created_at  TEXT NOT NULL,
+  issue_updated_at  TEXT NOT NULL,
+  first_seen_at     TEXT NOT NULL,
+  -- Listed by the label: set by the label search only.
+  marker_actor      TEXT,                         -- login that placed the label
+  marker_basis      TEXT CHECK (marker_basis IN ('labeled_by_other','labeled_by_maintainer_author')),
+  marked_at         TEXT,                         -- createdAt of that LabeledEvent
+  label_verified_at TEXT,                         -- last time a search page confirmed it
+  label_sweep       INTEGER,
+  -- Listed by the README badge: set by the repository scan only.
+  badge_verified_at TEXT,
+  UNIQUE (repo_id, number),
+  CHECK (label_verified_at IS NOT NULL OR badge_verified_at IS NOT NULL)
 );
-CREATE INDEX tasks_marked_at ON tasks (marked_at DESC);
-CREATE INDEX tasks_sweep ON tasks (last_seen_sweep);
+CREATE INDEX tasks_sweep ON tasks (label_sweep);
 
 -- Operator-maintained removals. value is lower-case:
 --   owner: "someone"   repo: "someone/project"   issue: "someone/project#12"
@@ -47,7 +54,7 @@ CREATE TABLE blocklist (
   PRIMARY KEY (kind, value)
 );
 
--- Key/value collector state: sweep_id, sweep_seen, cursor, backoff_until.
+-- Key/value collector state: sweep_id, sweep_seen, cursor, badge_cursor, badge_seen, backoff_until.
 CREATE TABLE collector_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

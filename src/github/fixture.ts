@@ -1,10 +1,37 @@
 import scenarioA from '../../fixtures/scenario-a.json' with { type: 'json' }
 import scenarioB from '../../fixtures/scenario-b.json' with { type: 'json' }
-import { PAGE_SIZE } from '../config.ts'
-import type { GitHubSource, ReadmeRequest, ReadmeResult, SearchPage } from './source.ts'
+import { BADGE_ISSUE_PAGE, PAGE_SIZE, REPO_PAGE_SIZE } from '../config.ts'
+import type {
+  GitHubSource,
+  IssuesResult,
+  ReadmeRequest,
+  ReadmeResult,
+  RepoPage,
+  SearchPage,
+} from './source.ts'
 
 type FixtureReadme = { found: string[] } | 'missing' | 'too_large' | 'gone'
-type Fixture = { nodes: unknown[]; readmes: Record<string, FixtureReadme> }
+type Repository = { databaseId: number; name: string; owner: { login: string } }
+type Fixture = {
+  nodes: unknown[]
+  badgeRepos: Repository[]
+  /** Open issues per owner/name, newest first, as the scan would get them. */
+  issues: Record<string, { repository: Repository; nodes: unknown[] }>
+  readmes: Record<string, FixtureReadme>
+}
+
+const RATE = { rateRemaining: 5000, rateResetAt: '2000-01-01T00:00:00Z' }
+
+function paginate(all: unknown[], after: string | null, size: number): RepoPage {
+  const start = Number(after ?? 0)
+  const end = start + size
+  return {
+    hasNextPage: end < all.length,
+    endCursor: String(Math.min(end, all.length)),
+    nodes: all.slice(start, end),
+    ...RATE,
+  }
+}
 
 const SCENARIOS: Record<'a' | 'b', Fixture> = {
   a: scenarioA as unknown as Fixture,
@@ -21,16 +48,31 @@ export class FixtureSource implements GitHubSource {
 
   async searchPage(after: string | null): Promise<SearchPage> {
     const { nodes } = this.#fixture
-    const start = Number(after ?? 0)
-    const end = start + PAGE_SIZE
-    return {
-      issueCount: nodes.length,
-      hasNextPage: end < nodes.length,
-      endCursor: String(Math.min(end, nodes.length)),
-      nodes: nodes.slice(start, end),
-      rateRemaining: 5000,
-      rateResetAt: '2000-01-01T00:00:00Z',
-    }
+    return { issueCount: nodes.length, ...paginate(nodes, after, PAGE_SIZE) }
+  }
+
+  async repoSearchPage(_host: string, after: string | null): Promise<RepoPage> {
+    return paginate(this.#fixture.badgeRepos, after, REPO_PAGE_SIZE)
+  }
+
+  async openIssues(repos: ReadmeRequest[]): Promise<IssuesResult[]> {
+    return repos.map((repo): IssuesResult => {
+      const found = this.#fixture.issues[`${repo.owner}/${repo.name}`]
+      // Most fixture repositories have no scan data: they have no open unassigned issues.
+      const repository = found?.repository ?? {
+        databaseId: repo.id,
+        name: repo.name,
+        owner: { login: repo.owner },
+        isPrivate: false,
+        isArchived: false,
+        isFork: false,
+        isDisabled: false,
+        stargazerCount: 0,
+        primaryLanguage: null,
+      }
+      const issues = (found?.nodes ?? []).slice(0, BADGE_ISSUE_PAGE)
+      return { repoId: repo.id, kind: 'found', repository, issues }
+    })
   }
 
   async readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]> {

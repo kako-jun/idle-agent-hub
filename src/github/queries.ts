@@ -1,4 +1,4 @@
-import { README_PATHS } from '../config.ts'
+import { BADGE_ISSUE_PAGE, README_PATHS } from '../config.ts'
 
 export const SEARCH_TASKS_QUERY = `query SearchTasks($q: String!, $first: Int!, $after: String) {
   rateLimit { cost remaining resetAt }
@@ -24,21 +24,61 @@ export const SEARCH_TASKS_QUERY = `query SearchTasks($q: String!, $first: Int!, 
   }
 }`
 
+const REPOSITORY_FIELDS = `databaseId name owner { login } isPrivate isArchived isFork isDisabled
+    stargazerCount primaryLanguage { name }`
+
+export const BADGE_REPOS_QUERY = `query BadgeRepos($q: String!, $first: Int!, $after: String) {
+  rateLimit { cost remaining resetAt }
+  search(query: $q, type: REPOSITORY, first: $first, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      __typename
+      ... on Repository { ${REPOSITORY_FIELDS} }
+    }
+  }
+}`
+
+/**
+ * The repository search that finds candidates for the badge. The host is quoted: unquoted, GitHub
+ * splits it into separate words.
+ */
+export function badgeSearchQuery(host: string): string {
+  return `"${host}" in:readme is:public archived:false sort:updated-desc`
+}
+
 /**
  * One query for `count` repositories (aliases r0..). Owner and name are always variables
  * ($o0, $n0, ..) and never part of the query text.
  */
-export function buildReadmeQuery(count: number): string {
+function aliasedQuery(operation: string, count: number, fields: string): string {
   const indexes = Array.from({ length: count }, (_, index) => index)
   const variables = indexes.map((i) => `$o${i}: String!, $n${i}: String!`).join(', ')
+  const repositories = indexes
+    .map((i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) {\n${fields}\n  }`)
+    .join('\n')
+  return `query ${operation}(${variables}) {\n${repositories}\n}`
+}
+
+export function buildReadmeQuery(count: number): string {
   const blobs = README_PATHS.map(
     (path, i) => `    p${i}: object(expression: "HEAD:${path}") { ...B }`,
   ).join('\n')
-  const repositories = indexes
-    .map((i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) {\n    databaseId\n${blobs}\n  }`)
-    .join('\n')
-  return `query Readmes(${variables}) {
-${repositories}
-}
+  return `${aliasedQuery('Readmes', count, `    databaseId\n${blobs}`)}
 fragment B on Blob { byteSize isTruncated isBinary text }`
+}
+
+export function buildOpenIssuesQuery(count: number): string {
+  const fields = `    ...R
+    issues(first: ${BADGE_ISSUE_PAGE}, states: OPEN, filterBy: { assignee: null },
+        orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes {
+        __typename databaseId number title state locked createdAt updatedAt body authorAssociation
+        author { __typename login }
+        assignees { totalCount }
+        comments { totalCount }
+        labels(first: 20) { nodes { name } }
+      }
+    }`
+  return `${aliasedQuery('OpenIssues', count, fields)}
+fragment R on Repository { ${REPOSITORY_FIELDS} }`
 }

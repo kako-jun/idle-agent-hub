@@ -227,3 +227,57 @@ test('an empty token throws without calling fetch', async () => {
   await assert.rejects(source.readmes(REPOS), /GITHUB_TOKEN not set/)
   assert.equal(called, 0)
 })
+
+test('repository search: the host is a quoted phrase in READMEs, forks left out', async () => {
+  const search = { pageInfo: { hasNextPage: true, endCursor: 'c2' }, nodes: [{}] }
+  const { source, calls } = fake(() => json({ data: { ...SEARCH.data, search } }))
+  assert.deepEqual(await source.repoSearchPage('idle-agent-hub.llll-ll.com', 'c1'), {
+    hasNextPage: true,
+    endCursor: 'c2',
+    nodes: [{}],
+    rateRemaining: 4999,
+    rateResetAt: '2026-12-09T11:00:00Z',
+  })
+  const body = JSON.parse(String(calls[0]!.init.body))
+  assert.deepEqual(body.variables, {
+    q: '"idle-agent-hub.llll-ll.com" in:readme is:public archived:false sort:updated-desc',
+    first: 50,
+    after: 'c1',
+  })
+  assert.match(body.query, /type: REPOSITORY/)
+  assert.doesNotMatch(body.variables.q, /fork:/)
+  await failure(fake(() => json({}, 500)).source.repoSearchPage('x.test', null))
+})
+
+test('open issues: unassigned open ones only, owner and name as variables', async () => {
+  const meta = { databaseId: 11, name: 'secret-name-one' }
+  const { source, calls } = fake(() =>
+    json({
+      data: { r0: { ...meta, issues: { nodes: [{ number: 1 }] } }, r1: null },
+      errors: [{ type: 'NOT_FOUND', path: ['r1'], message: 'x' }],
+    }),
+  )
+  assert.deepEqual(await source.openIssues(REPOS), [
+    { repoId: 11, kind: 'found', repository: meta, issues: [{ number: 1 }] },
+    { repoId: 12, kind: 'gone' },
+  ])
+  const { query, variables } = JSON.parse(String(calls[0]!.init.body))
+  assert.ok(!query.includes('secret-name'))
+  assert.equal(variables.n1, 'secret-name-two')
+  assert.match(query, /issues\(first: 30, states: OPEN, filterBy: \{ assignee: null \}/)
+  assert.match(query, /orderBy: \{ field: CREATED_AT, direction: DESC \}/)
+})
+
+test('open issues: an error under one alias fails that repository only', async () => {
+  const { source } = fake(() =>
+    json({
+      data: { r0: { databaseId: 11, issues: null }, r1: { databaseId: 12 } },
+      errors: [{ type: 'FORBIDDEN', path: ['r0', 'issues'], message: 'no' }],
+    }),
+  )
+  assert.deepEqual(await source.openIssues(REPOS), [
+    { repoId: 11, kind: 'error' },
+    // Data without the issue list is not an empty list.
+    { repoId: 12, kind: 'error' },
+  ])
+})

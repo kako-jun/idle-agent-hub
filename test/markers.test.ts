@@ -117,10 +117,10 @@ test('opt-out: negatives', () => {
 test('badge detection follows SITE_ORIGIN host', () => {
   assert.ok(findBadge(`![x](${ORIGIN}/badge.svg)`, ORIGIN))
   assert.ok(findBadge('<img src="//Idle-Agent-Hub.llll-ll.com/Badge.svg">', ORIGIN))
-  assert.ok(findBadge('idle-agent-hub.llll-ll.com/badge.svg', ORIGIN))
+  assert.ok(findBadge('![x](idle-agent-hub.llll-ll.com/badge.svg)', ORIGIN))
   assert.ok(!findBadge('https://example.com/badge.svg', ORIGIN))
   assert.ok(!findBadge(`![x](${ORIGIN}/other.svg)`, ORIGIN))
-  assert.ok(findBadge('http://localhost:8787/badge.svg', 'http://localhost:8787'))
+  assert.ok(findBadge('![x](http://localhost:8787/badge.svg)', 'http://localhost:8787'))
 })
 
 test('badge detection accepts exactly the five badge images', () => {
@@ -160,6 +160,53 @@ test('badge detection accepts exactly the five badge images', () => {
   ]) {
     assert.ok(!findBadge(`![w](${text})`, ORIGIN), text)
   }
+})
+
+test('badge detection: only an image that is displayed counts', () => {
+  const url = `${ORIGIN}/badge/mint.webp`
+  const image = `![w](${url})`
+  for (const text of [
+    url,
+    `see ${url} for the badge`,
+    `[our badge](${url})`,
+    `<a href="${url}">badge</a>`,
+    `<img src="https://example.com/?src=${url}">`,
+    `\`\`\`markdown\n${image}\n\`\`\``,
+    `~~~\n${image}\n~~~`,
+    `> \`\`\`\n> ${image}\n> \`\`\``,
+    `\`\`\`\n${image}`,
+    `Snippet:\n\n    ${image}\n`,
+    `<!-- ${image} -->`,
+    `<!--\n${image}\n-->`,
+    `<!-- ${image}`,
+    `<pre>${image}</pre>`,
+    `<code><img src="${url}"></code>`,
+    `Write \`${image}\` here.`,
+    `Write \`\`<img src="${url}">\`\` here.`,
+  ]) {
+    assert.equal(findBadge(text, ORIGIN), null, JSON.stringify(text))
+  }
+  for (const text of [
+    `\`\`\`\ncode\n\`\`\`\n${image}`,
+    `<!-- a comment -->\n${image}`,
+    `<p>\n    <img src="${url}">\n</p>`,
+    `${url}\n\n${image}`,
+  ]) {
+    assert.equal(findBadge(text, ORIGIN), 'mint', JSON.stringify(text))
+  }
+})
+
+test('a refused label says so, so that a badge listing survives; issue gates do not', () => {
+  assert.deepEqual(evaluate({ patch: { labels: { nodes: [] } } }), {
+    reject: 'label_missing',
+    issueId: 5,
+    labelOnly: true,
+  })
+  // An opt-out wins over the missing label: the task goes however it was listed.
+  assert.deepEqual(evaluate({ patch: { labels: { nodes: [] }, body: 'idle-agent-hub: no' } }), {
+    reject: 'issue_opt_out',
+    issueId: 5,
+  })
 })
 
 test('owner, name and number validation', () => {
@@ -209,7 +256,6 @@ test('every gate rejects with the issue id, so that a stored task is deleted', (
   const cases: [Omit<IssueSpec, 'id'>, string][] = [
     [{ patch: { state: 'CLOSED' } }, 'closed'],
     [{ patch: { locked: true } }, 'locked'],
-    [{ patch: { labels: { nodes: [] } } }, 'label_missing'],
     [{ repo: { isPrivate: true } }, 'private'],
     [{ repo: { isArchived: true } }, 'archived'],
     [{ repo: { isDisabled: true } }, 'disabled'],
