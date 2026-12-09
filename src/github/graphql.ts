@@ -183,7 +183,14 @@ export class GraphQLSource implements GitHubSource, GraphSource {
     query: string,
     variables: Record<string, unknown>,
   ): Promise<{ search: Record<string, any>; page: RepoPage }> {
-    const { body } = await this.#post(query, variables)
+    // An error under one result concerns that result only. A rate limit concerns everything.
+    const ofOneResult = (error: GraphQLError) =>
+      error.type !== 'RATE_LIMITED' &&
+      Array.isArray(error.path) &&
+      error.path[0] === 'search' &&
+      error.path[1] === 'nodes' &&
+      Number.isInteger(error.path[2])
+    const { body } = await this.#post(query, variables, ofOneResult)
     const search = body.data?.search
     const rate = body.data?.rateLimit
     if (
@@ -194,6 +201,12 @@ export class GraphQLSource implements GitHubSource, GraphSource {
     ) {
       throw this.#error('GitHub search response has an unexpected shape')
     }
+    // Drop a result that failed, even if part of it came: null keeps its place in the count.
+    const errors = body.errors ?? []
+    for (const error of errors) {
+      const index = (error.path as unknown[])[2] as number
+      if (index >= 0 && index < search.nodes.length) search.nodes[index] = null
+    }
     const endCursor = search.pageInfo.endCursor
     return {
       search,
@@ -201,6 +214,7 @@ export class GraphQLSource implements GitHubSource, GraphSource {
         hasNextPage: search.pageInfo.hasNextPage,
         endCursor: typeof endCursor === 'string' ? endCursor : null,
         nodes: search.nodes,
+        ...(errors.length > 0 && { skipped: true }),
         rateRemaining: rate.remaining,
         rateResetAt: iso(new Date(rate.resetAt)),
       },

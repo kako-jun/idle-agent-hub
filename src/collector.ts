@@ -165,6 +165,7 @@ async function labelStage(context: Context, blocklist: BlockEntry[]): Promise<vo
   // Start a new sweep, or continue the one that has a cursor.
   let sweep = Number(state.get('sweep_id') ?? 0)
   let seen = Number(state.get('sweep_seen') ?? 0)
+  let skipped = cursor !== null && state.get('sweep_skipped') === '1'
   if (cursor === null) {
     sweep += 1
     seen = 0
@@ -185,17 +186,20 @@ async function labelStage(context: Context, blocklist: BlockEntry[]): Promise<vo
   checkRate(context, page)
 
   seen += page.nodes.length
+  // A result that GitHub could not give: any stored task may be the one.
+  skipped ||= page.skipped === true
   let nextCursor: string | null = null
   let complete = false
   if (page.hasNextPage && page.endCursor !== null && seen < SEARCH_CAP) {
     nextCursor = page.endCursor
   } else {
     // Only a sweep that saw every result may unlist what it did not see.
-    complete = !page.hasNextPage && page.issueCount <= SEARCH_CAP
+    complete = !skipped && !page.hasNextPage && page.issueCount <= SEARCH_CAP
   }
   const progress = {
     sweep_id: String(sweep),
     sweep_seen: String(seen),
+    sweep_skipped: skipped ? '1' : null,
     cursor: nextCursor,
     cursor_tries: null,
   }

@@ -68,8 +68,9 @@ CREATE TABLE graphs (
   checked_at TEXT NOT NULL                        -- last attempt
 );
 
--- Key/value collector state: sweep_id, sweep_seen, cursor, cursor_tries, badge_cursor, badge_seen,
--- badge_tries, backoff_until, graph_backoff_until. An empty value means that the key is not set.
+-- Key/value collector state: sweep_id, sweep_seen, sweep_skipped, cursor, cursor_tries,
+-- badge_cursor, badge_seen, badge_tries, backoff_until, graph_backoff_until. An empty value means
+-- that the key is not set.
 CREATE TABLE collector_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

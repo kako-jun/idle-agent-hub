@@ -6,6 +6,7 @@ import type { GraphSource } from '../src/github/source.ts'
 import { runGraphCollector } from '../src/graphs.ts'
 import { listVisibleTasks, type Db, type DbStatement } from '../src/db.ts'
 import { FixtureSource } from '../src/github/fixture.ts'
+import { GraphQLSource } from '../src/github/graphql.ts'
 import { SourceError } from '../src/github/source.ts'
 import worker from '../src/index.ts'
 import {
@@ -187,6 +188,45 @@ test('nothing is deleted after an incomplete page', async () => {
   await runCollector(db, source, at(40 * MINUTE))
   assert.ok(!taskIds(db).includes(900))
   assert.equal(taskIds(db).length, 56)
+})
+
+test('a result GitHub cannot give is skipped: later issues stay, nothing is removed', async () => {
+  const db = createTestDb()
+  await runCollector(db, new FakeSource([issue({ id: 900 })]), at(0))
+  const nodes = Array.from({ length: 100 }, (_, i) =>
+    issue({ id: i + 1, repoId: i + 1, name: `r${i}` }),
+  )
+  // The real response handling: result 30 is FORBIDDEN whatever the page size.
+  const github = new GraphQLSource('test-token', async (_, init) => {
+    const { variables } = JSON.parse(String(init!.body))
+    const start = Number(variables.after ?? 0)
+    const end = start + variables.first
+    const bad = 30 - start
+    const forbidden = bad >= 0 && bad < variables.first
+    return Response.json({
+      data: {
+        rateLimit: { remaining: 5000, resetAt: '2026-12-09T11:00:00Z' },
+        search: {
+          issueCount: nodes.length,
+          pageInfo: { hasNextPage: end < nodes.length, endCursor: String(end) },
+          nodes: nodes.slice(start, end).map((node, i) => (i === bad ? null : node)),
+        },
+      },
+      errors: forbidden ? [{ type: 'FORBIDDEN', path: ['search', 'nodes', bad] }] : undefined,
+    })
+  })
+  const source = new FakeSource()
+  source.searchPage = (after, first) => github.searchPage(after, first)
+
+  for (let i = 1; i <= 4; i++) await runCollector(db, source, at(i * 10 * MINUTE))
+  assert.equal(state(db).cursor, undefined)
+  const others = nodes.map((_, i) => i + 1).filter((id) => id !== 31)
+  assert.deepEqual(taskIds(db), [...others, 900])
+  assert.equal((await visible(db, at(40 * MINUTE))).length, 100)
+
+  // The next sweep that sees everything removes again.
+  for (let i = 5; i <= 8; i++) await runCollector(db, new FakeSource(nodes), at(i * 10 * MINUTE))
+  assert.ok(!taskIds(db).includes(900))
 })
 
 test('a stored task is deleted at once when it is rejected, even mid-sweep', async () => {

@@ -255,11 +255,17 @@ test('sanitizeText removes control, bidi and zero-width characters', () => {
 })
 
 test('sanitizeText removes every format character and the tag block', () => {
-  for (const code of [0xad, 0x61c, 0x180e, 0x2060, 0x2064, 0xe0000, 0xe0001, 0xe0041, 0xe007f]) {
+  for (const code of [
+    0xad, 0x34f, 0x61c, 0x115f, 0x1160, 0x180e, 0x2060, 0x2064, 0x3164, 0xfe00, 0xffa0, 0xe0000,
+    0xe0001, 0xe0041, 0xe007f, 0xe0100, 0xe01ef,
+  ]) {
     assert.equal(sanitizeText(`a${String.fromCodePoint(code)}b`, 10), 'ab', code.toString(16))
   }
   for (const title of [
     'Fix the README (日本語・中文・한국어)',
+    'ドキュメントの「誤字」を直す。ﾊﾝｶｸ ㋿',
+    '修复 繁體中文 說明；한글 자모 가 ㄱㄴㄷ',
+    'Text and emoji presentation: ☂\uFE0E ☂\uFE0F',
     'إصلاح الخطأ ١٢٣ في الملف',
     'हिन्दी अनुवाद जोड़ें',
     'Café naïve: Ångström “quotes” … – — €',

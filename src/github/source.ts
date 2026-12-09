@@ -3,6 +3,8 @@ export type SearchPage = {
   hasNextPage: boolean
   endCursor: string | null
   nodes: unknown[]
+  /** GitHub reported an error for some result, which is null in `nodes`. */
+  skipped?: boolean
   rateRemaining: number
   rateResetAt: string
 }

@@ -223,6 +223,27 @@ test('non-2xx, errors, bad JSON and bad shapes throw SourceError', async () => {
   }
 })
 
+test('an error under one search result drops that result only', async () => {
+  const search = { ...SEARCH.data.search, nodes: [{ a: 1 }, { b: 2 }, null] }
+  const answer = (errors: unknown[]) =>
+    fake(() => json({ data: { ...SEARCH.data, search: structuredClone(search) }, errors })).source
+  const errors = [
+    { type: 'FORBIDDEN', path: ['search', 'nodes', 1, 'repository'] },
+    { type: 'FORBIDDEN', path: ['search', 'nodes', 2] },
+  ]
+  assert.deepEqual((await answer(errors).searchPage(null)).nodes, [{ a: 1 }, null, null])
+  assert.deepEqual((await answer(errors).repoSearchPage('x.example', null)).nodes, [
+    { a: 1 },
+    null,
+    null,
+  ])
+  for (const other of [{ path: ['search'] }, { message: 'timeout' }]) {
+    await failure(answer([...errors, other]).searchPage(null))
+  }
+  const limited = { type: 'RATE_LIMITED', path: ['search', 'nodes', 0] }
+  assert.ok((await failure(answer([limited]).searchPage(null))).retryAfter)
+})
+
 test('403 uses x-ratelimit-reset, 429 uses retry-after, else 15 minutes', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-09T10:00:00Z') })
   const retry = async (status: number, headers: Record<string, string>) =>
