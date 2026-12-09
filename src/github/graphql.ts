@@ -33,6 +33,13 @@ const ENDPOINT = 'https://api.github.com/graphql'
 const REST = 'https://api.github.com'
 const DEFAULT_BACKOFF_MS = 15 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
+// These say that the request was too much, not that one result cannot be read.
+const REQUEST_ERRORS: unknown[] = [
+  'RATE_LIMITED',
+  'RESOURCE_LIMITS_EXCEEDED',
+  'MAX_NODE_LIMIT_EXCEEDED',
+  'TIMEOUT',
+]
 const CONTRIBUTION_LEVELS = [
   'NONE',
   'FIRST_QUARTILE',
@@ -183,9 +190,9 @@ export class GraphQLSource implements GitHubSource, GraphSource {
     query: string,
     variables: Record<string, unknown>,
   ): Promise<{ search: Record<string, any>; page: RepoPage }> {
-    // An error under one result concerns that result only. A rate limit concerns everything.
+    // An error under one result concerns that result only, unless it is about the whole request.
     const ofOneResult = (error: GraphQLError) =>
-      error.type !== 'RATE_LIMITED' &&
+      !REQUEST_ERRORS.includes(error.type) &&
       Array.isArray(error.path) &&
       error.path[0] === 'search' &&
       error.path[1] === 'nodes' &&
@@ -202,11 +209,17 @@ export class GraphQLSource implements GitHubSource, GraphSource {
       throw this.#error('GitHub search response has an unexpected shape')
     }
     // Drop a result that failed, even if part of it came: null keeps its place in the count.
-    const errors = body.errors ?? []
-    for (const error of errors) {
+    const failed = new Map<number, GraphQLError>()
+    for (const error of body.errors ?? []) {
       const index = (error.path as unknown[])[2] as number
-      if (index >= 0 && index < search.nodes.length) search.nodes[index] = null
+      if (index >= 0 && index < search.nodes.length) failed.set(index, error)
     }
+    // All of several results failing points at the request: fail, so that a smaller page is tried.
+    // A lone result is skipped, or the same one would be asked for for ever.
+    if (failed.size > 1 && failed.size === search.nodes.length) {
+      throw this.#error(`GitHub GraphQL error: ${String(failed.get(0)?.message)}`)
+    }
+    for (const index of failed.keys()) search.nodes[index] = null
     const endCursor = search.pageInfo.endCursor
     return {
       search,
@@ -214,7 +227,7 @@ export class GraphQLSource implements GitHubSource, GraphSource {
         hasNextPage: search.pageInfo.hasNextPage,
         endCursor: typeof endCursor === 'string' ? endCursor : null,
         nodes: search.nodes,
-        ...(errors.length > 0 && { skipped: true }),
+        ...(failed.size > 0 && { skipped: failed.size }),
         rateRemaining: rate.remaining,
         rateResetAt: iso(new Date(rate.resetAt)),
       },

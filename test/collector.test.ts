@@ -190,31 +190,37 @@ test('nothing is deleted after an incomplete page', async () => {
   assert.equal(taskIds(db).length, 56)
 })
 
-test('a result GitHub cannot give is skipped: later issues stay, nothing is removed', async () => {
-  const db = createTestDb()
-  await runCollector(db, new FakeSource([issue({ id: 900 })]), at(0))
-  const nodes = Array.from({ length: 100 }, (_, i) =>
-    issue({ id: i + 1, repoId: i + 1, name: `r${i}` }),
-  )
-  // The real response handling: result 30 is FORBIDDEN whatever the page size.
-  const github = new GraphQLSource('test-token', async (_, init) => {
+/** The real response handling over `nodes`, where the results chosen by `bad` are FORBIDDEN. */
+function forbidding(nodes: unknown[], bad: (index: number) => boolean) {
+  return new GraphQLSource('test-token', async (_, init) => {
     const { variables } = JSON.parse(String(init!.body))
     const start = Number(variables.after ?? 0)
     const end = start + variables.first
-    const bad = 30 - start
-    const forbidden = bad >= 0 && bad < variables.first
+    const page = nodes.slice(start, end)
+    const errors = page.flatMap((_, i) =>
+      bad(start + i) ? [{ type: 'FORBIDDEN', path: ['search', 'nodes', i] }] : [],
+    )
     return Response.json({
       data: {
         rateLimit: { remaining: 5000, resetAt: '2026-12-09T11:00:00Z' },
         search: {
           issueCount: nodes.length,
           pageInfo: { hasNextPage: end < nodes.length, endCursor: String(end) },
-          nodes: nodes.slice(start, end).map((node, i) => (i === bad ? null : node)),
+          nodes: page.map((node, i) => (bad(start + i) ? null : node)),
         },
       },
-      errors: forbidden ? [{ type: 'FORBIDDEN', path: ['search', 'nodes', bad] }] : undefined,
+      errors: errors.length > 0 ? errors : undefined,
     })
   })
+}
+
+test('a result GitHub cannot give is skipped: later issues stay, nothing is removed', async () => {
+  const db = createTestDb()
+  await runCollector(db, new FakeSource([issue({ id: 900 })]), at(0))
+  const nodes = Array.from({ length: 100 }, (_, i) =>
+    issue({ id: i + 1, repoId: i + 1, name: `r${i}` }),
+  )
+  const github = forbidding(nodes, (index) => index === 30)
   const source = new FakeSource()
   source.searchPage = (after, first) => github.searchPage(after, first)
 
@@ -227,6 +233,22 @@ test('a result GitHub cannot give is skipped: later issues stay, nothing is remo
   // The next sweep that sees everything removes again.
   for (let i = 5; i <= 8; i++) await runCollector(db, new FakeSource(nodes), at(i * 10 * MINUTE))
   assert.ok(!taskIds(db).includes(900))
+})
+
+test('every result failing shrinks the page, and a lone one is then skipped', async () => {
+  const db = createTestDb()
+  const nodes = Array.from({ length: 30 }, (_, i) => issue({ id: i + 1 }))
+  const github = forbidding(nodes, () => true)
+  const source = new FakeSource()
+  source.searchPage = (after, first) => github.searchPage(after, first)
+
+  for (let i = 1; i <= 4; i++) {
+    assert.equal((await runCollector(db, source, at(i * 10 * MINUTE))).status, 'error')
+  }
+  const run = await runCollector(db, source, at(50 * MINUTE))
+  assert.equal(run.status, 'ok')
+  assert.match(run.detail, /skipped 1 unreadable search result/)
+  assert.equal(state(db).cursor, '1')
 })
 
 test('a stored task is deleted at once when it is rejected, even mid-sweep', async () => {

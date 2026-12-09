@@ -242,6 +242,14 @@ test('an error under one search result drops that result only', async () => {
   }
   const limited = { type: 'RATE_LIMITED', path: ['search', 'nodes', 0] }
   assert.ok((await failure(answer([limited]).searchPage(null))).retryAfter)
+  for (const type of ['RESOURCE_LIMITS_EXCEEDED', 'MAX_NODE_LIMIT_EXCEEDED', 'TIMEOUT']) {
+    await failure(answer([{ type, path: ['search', 'nodes', 0] }]).searchPage(null))
+  }
+  const all = [0, 1, 2].map((i) => ({ type: 'FORBIDDEN', path: ['search', 'nodes', i] }))
+  await failure(answer(all).searchPage(null))
+  const alone = { ...SEARCH.data.search, nodes: [null] }
+  const single = fake(() => json({ data: { ...SEARCH.data, search: alone }, errors: [all[0]] }))
+  assert.equal((await single.source.searchPage(null, 1)).skipped, 1)
 })
 
 test('403 uses x-ratelimit-reset, 429 uses retry-after, else 15 minutes', async (t) => {

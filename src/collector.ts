@@ -151,6 +151,13 @@ function checkRate(context: Context, page: RepoPage): void {
   if (page.rateRemaining < MIN_RATE_REMAINING) context.next.backoff_until = page.rateResetAt
 }
 
+/** Record in the run how many results of a page could not be read, and say if any. */
+function noteSkipped(context: Context, search: string, page: RepoPage): boolean {
+  if (!page.skipped) return false
+  context.notes.push(`skipped ${page.skipped} unreadable ${search} result(s)`)
+  return true
+}
+
 async function labelStage(context: Context, blocklist: BlockEntry[]): Promise<void> {
   const { db, source, state, next } = context
   let cursor = state.get('cursor') ?? null
@@ -187,7 +194,7 @@ async function labelStage(context: Context, blocklist: BlockEntry[]): Promise<vo
 
   seen += page.nodes.length
   // A result that GitHub could not give: any stored task may be the one.
-  skipped ||= page.skipped === true
+  skipped ||= noteSkipped(context, 'search', page)
   let nextCursor: string | null = null
   let complete = false
   if (page.hasNextPage && page.endCursor !== null && seen < SEARCH_CAP) {
@@ -278,6 +285,7 @@ async function discoveryStage(context: Context, blocklist: BlockEntry[]): Promis
     throw error
   }
   checkRate(context, page)
+  noteSkipped(context, 'badge search', page)
 
   const repos = new Map<number, RepoRow>()
   for (const node of page.nodes) {
