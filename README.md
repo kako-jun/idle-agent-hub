@@ -49,7 +49,7 @@ To opt out, write a line reading `idle-agent-hub: no`. When the choices disagree
 | Badge in the README; open, unassigned issue by a maintainer      | Yes     |
 | Badge in the README; issue by anyone else, or assigned, no label | No      |
 
-Removing the badge unlists what the badge listed; labelled issues stay. A badge in a fork does nothing (use the label). Only the newest 30 open unassigned issues of a badge repository are looked at, and at most 20 issues per repository are shown. The badge must be displayed as an image: one inside a code block or an HTML comment does not count.
+Removing the badge unlists what the badge listed; labelled issues stay. A badge in a fork does nothing (use the label). Only the newest 30 open unassigned issues of a badge repository are looked at, and at most 20 issues per repository are shown. The badge must be displayed as an image in the README shown on the repository page: one inside a code block or an HTML comment does not count.
 
 The badge is any one of these images; pick by how much you want help. The site's "List your issue" section has a snippet for each, and your tasks in the list show the mascot you chose. **Adding any of these lists your own open, unassigned issues.**
 

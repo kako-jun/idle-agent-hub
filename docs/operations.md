@@ -14,7 +14,7 @@ timeout 900 npm run dev            # scenario a, synthetic data
 ```
 
 The collector does not run by itself in local development. Trigger it from another terminal, six
-times (the fixtures span two search pages, and READMEs and badge repositories are read a few per
+times (the fixtures span several search pages, and READMEs and badge repositories are read a few per
 run), then open <http://localhost:8787/>:
 
 ```sh
@@ -50,7 +50,7 @@ LAN address the clipboard is unavailable, so the page selects the text for manua
 
 ## Blocklist
 
-Removes an owner, a repository or one issue from the page at once. Values are lower-case.
+Removes an owner, a repository or one issue from the page at once. Capitals do not matter.
 
 ```sh
 npx wrangler d1 execute idle-agent-hub --remote \
@@ -74,7 +74,9 @@ Activity graphs are not recorded here; each scheduled run logs a `{"graphs": …
 errors. A new organisation repository often has no graph for the first hour, while GitHub computes
 its statistics.
 
-A row left as `error` / `unfinished` means the run was killed (for example by the CPU limit).
+A row left as `error` / `unfinished` means the run was killed (for example by the CPU limit). What the
+run had already saved stays, and the next run does not repeat the same work for ever; if such rows
+keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
 
 ## Deployment (not done yet)
 
