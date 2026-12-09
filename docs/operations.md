@@ -96,12 +96,11 @@ keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
    on the live site (issue #7).
 6. Workers Builds is connected to the repository (2026-12-09): a merge to `main` deploys the Worker.
    Migrations stay manual: apply them (step 2) before merging a change that needs a new schema.
-   Every pull request branch also gets a Workers Builds preview build, which always fails
-   (`npx wrangler preview`: this repository has no `previews` block in `wrangler.jsonc`). The red
-   "Workers Builds: idle-agent-hub" check on a pull request is expected and does not affect
-   production; the `check` job (type check, tests, format) is the one that counts. The dashboard
-   has no switch for non-production branches. Add a `previews` block (a separate D1 and fixture
-   data) only if preview URLs for pull requests become useful.
+   Preview branch builds are switched off in the dashboard (Settings, Builds, "Preview branch
+   builds", turned off by kako-jun 2026-12-09), so a pull request gets no Workers Builds check;
+   the `check` job (type check, tests, format) is the one that counts. Left on, they fail
+   (`npx wrangler preview` needs a `previews` block that this repository does not have). Keep
+   preview URLs disabled as well (`preview_urls: false` in `wrangler.jsonc`).
 7. Terms, privacy and the removal contact are on `/terms` (issue #7, decided). The stop condition
    written there (three months without growth, or abuse that cannot be managed: stop the list and
    show a static notice) is the owner's to act on.
