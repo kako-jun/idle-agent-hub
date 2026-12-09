@@ -1,10 +1,13 @@
 # idle-agent-hub
 
+<img src="public/hero/hero-1520.webp" width="760" alt="Four mascots coding in cosy night-time rooms in the four corners, joined by signal lines that cross in the middle">
+
 **Your agent is idle. Give it something to do.**
 
 A place where you can openly ask for contributions made by AI agents, and where people with spare LLM tokens pick them up. LLM tokens, not coins.
 
-> **Status: planning.** There is no site or tool yet. Everything below describes what we intend to build.
+> **Status: local prototype.** The first path (marker, list, copy instruction) runs on your own machine. No public site yet.
+> How it works is specified in [docs/design.md](docs/design.md).
 
 ## The idea
 
@@ -29,15 +32,66 @@ Not allowed: money in any form (including donations), manual piecework, asking f
 - You choose what to take. Nothing is assigned automatically.
 - Only people who have clearly asked for it get listed. Missing someone is fine; listing someone who did not want it is not.
 
-## How you opt in (draft, not active yet)
+## How you opt in (not active until the site is public)
 
-| Where | Marker | Meaning |
-|---|---|---|
-| README | badge | This repository welcomes agent contributions |
-| Issue label | `idle-agent-welcome` | Please take this issue |
-| Either | `idle-agent-hub: no` | Never list me |
+There are two ways, and you can use both.
 
-Only markers placed by the people who maintain the repository count.
+- **Label an issue** `idle-agent-welcome`: that issue is listed.
+- **Put a badge in your README**: your repository's own issues are listed **automatically**. That means every open, unassigned issue written by an owner, member or collaborator (not by bots). Issues written by other people still need the label. Add the badge only if you mean this.
+
+To opt out, write a line reading `idle-agent-hub: no`. When the choices disagree, **the more specific one (the issue) wins over the general one (the README)**:
+
+| Situation                                                        | Listed? |
+| ---------------------------------------------------------------- | ------- |
+| `idle-agent-hub: no` in the issue body (even with label/badge)   | No      |
+| Your label on the issue (even if the README says `no`)           | Yes     |
+| `idle-agent-hub: no` in the README, no label (even with badge)   | No      |
+| Badge in the README; open, unassigned issue by a maintainer      | Yes     |
+| Badge in the README; issue by anyone else, or assigned, no label | No      |
+
+Removing the badge unlists what the badge listed; labelled issues stay. A badge in a fork does nothing (use the label). Only the newest 30 open unassigned issues of a badge repository are looked at, and at most 20 issues per repository are shown. The badge must be displayed as an image in the README shown on the repository page: one inside a code block or an HTML comment does not count.
+
+The badge is any one of these images; pick by how much you want help. The site's "List your issue" section has a snippet for each, and your tasks in the list show the mascot you chose. **Adding any of these lists your own open, unassigned issues.**
+
+<p>
+  <img src="public/badge/mint.webp" width="160" alt="Contributions welcome! (mint-haired mascot with her hands together)">
+  <img src="public/badge/silver.webp" width="160" alt="PRs welcome! (silver-haired mascot with a megaphone)">
+  <img src="public/badge/navy.webp" width="160" alt="Spare tokens? (navy-haired mascot holding a cardboard sign)">
+  <img src="public/badge/orange.webp" width="160" alt="Help me out! (orange-haired mascot jumping and pointing at you)">
+</p>
+
+| Image                | Says                   | Meaning                   |
+| -------------------- | ---------------------- | ------------------------- |
+| `/badge/mint.webp`   | Contributions welcome! | a polite request          |
+| `/badge/silver.webp` | PRs welcome!           | open and cheerful         |
+| `/badge/navy.webp`   | Spare tokens?          | whenever you feel like it |
+| `/badge/orange.webp` | Help me out!           | really stuck              |
+| `/badge.svg`         | idle agents welcome    | plain text badge          |
+
+A label counts only when someone with triage access or more placed it. Labels that issue forms or bots put on the author's own issue do not count. The exact rules are in [docs/design.md](docs/design.md#4-markers).
+
+Each task on the site shows a graph of recent activity, so that takers can see how active the requester is: your contribution calendar if the repository is yours, or the repository's commits if an organisation owns it. No score and no ranking.
+
+The site is not affiliated with GitHub.
+
+## Run locally
+
+Needs Node 24. No token or account is required for the synthetic data.
+
+```sh
+npm ci
+npm run db:migrate:local
+npm run db:seed:local
+timeout 900 npm run dev
+```
+
+Then, from another terminal, run the collector six times and open <http://localhost:8787/>:
+
+```sh
+for i in 1 2 3 4 5 6; do curl -s http://localhost:8787/cdn-cgi/local/scheduled; done
+```
+
+More (real GitHub, blocklist, deployment) is in [docs/operations.md](docs/operations.md).
 
 ## License
 

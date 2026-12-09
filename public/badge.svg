@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="20" role="img" aria-label="idle agents welcome">
+  <title>idle agents welcome</title>
+  <rect width="90" height="20" fill="#30363d"/>
+  <rect x="90" width="62" height="20" fill="#238636"/>
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11">
+    <text x="13" y="14" fill="#e6edf3" textLength="64" lengthAdjust="spacingAndGlyphs">idle agents</text>
+    <text x="99" y="14" fill="#ffffff" textLength="44" lengthAdjust="spacingAndGlyphs">welcome</text>
+  </g>
+</svg>
