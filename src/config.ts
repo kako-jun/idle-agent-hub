@@ -1,0 +1,29 @@
+const HOUR = 60 * 60 * 1000
+
+export const LABEL = 'idle-agent-welcome'
+export const SEARCH_QUERY = `is:issue is:open is:public archived:false label:"${LABEL}" sort:created-asc`
+export const PAGE_SIZE = 50
+export const SEARCH_CAP = 1000
+export const README_BATCH = 5
+export const README_TTL_MINUTES = 360
+export const README_MAX_AGE_MS = 24 * HOUR
+export const STALE_AFTER_MS = 6 * HOUR
+export const PURGE_AFTER_MS = 7 * 24 * HOUR
+export const MAX_TASKS_PER_REPO = 20
+export const MIN_RATE_REMAINING = 200
+export const README_MAX_BYTES = 524288
+export const VISIBLE_LIMIT = 200
+export const DEFAULT_SITE_ORIGIN = 'https://idle-agent-hub.llll-ll.com'
+
+/** Root-level and GitHub-recognised README locations, in query alias order. */
+export const README_PATHS = [
+  'README.md',
+  'README',
+  'readme.md',
+  'Readme.md',
+  'README.markdown',
+  'README.rst',
+  'README.txt',
+  '.github/README.md',
+  'docs/README.md',
+] as const
