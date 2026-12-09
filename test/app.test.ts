@@ -279,19 +279,49 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
   }
 })
 
-test('unknown paths and other methods are 404 plain text, not cached', async () => {
+test('an unknown page path is a 404 page in the site style that links home', async () => {
+  for (const path of ['/nope', '/nope/', '/a/b', '/api', '/__scheduled', '/v1.2/nope']) {
+    const response = await app.request(path, {}, env())
+    assert.equal(response.status, 404, path)
+    assert.match(response.headers.get('Content-Type')!, /^text\/html/, path)
+    assert.equal(response.headers.get('Cache-Control'), 'no-store')
+    assert.match(response.headers.get('Content-Security-Policy')!, /style-src 'self'/)
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
+    assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
+    const body = await response.text()
+    assert.match(body, /<link rel="stylesheet" href="\/style.css" \/>/)
+    assert.match(body, /Page not found/)
+    assert.match(body, /<a href="\/">/)
+    // app.js expects the task list and would fail here.
+    assert.ok(!body.includes('<script'), path)
+  }
+  const head = await app.request('/nope', { method: 'HEAD' }, env())
+  assert.equal(head.status, 404)
+  assert.match(head.headers.get('Content-Type')!, /^text\/html/)
+})
+
+test('API, graph, asset paths and other methods stay 404 plain text, not cached', async () => {
   const requests: [string, string][] = [
-    ['GET', '/nope'],
-    ['GET', '/cdn-cgi/local/scheduled'],
-    ['GET', '/__scheduled'],
+    ['GET', '/api/nope'],
+    ['GET', '/api/'],
+    ['GET', '/graph/nobody'],
+    ['GET', '/graph/nobody.svg'],
+    ['GET', '/badge/nope.webp'],
+    ['GET', '/nope.css'],
+    ['HEAD', '/nope.css'],
+    ['POST', '/nope'],
     ['POST', '/'],
     ['POST', '/api/tasks.json'],
   ]
   for (const [method, path] of requests) {
     const response = await app.request(path, { method }, env())
     assert.equal(response.status, 404, `${method} ${path}`)
-    assert.match(response.headers.get('Content-Type')!, /^text\/plain/)
+    assert.match(response.headers.get('Content-Type')!, /^text\/plain/, `${method} ${path}`)
     assert.equal(response.headers.get('Cache-Control'), 'no-store')
+    assert.equal(
+      response.headers.get('Content-Security-Policy'),
+      "default-src 'none'; frame-ancestors 'none'",
+    )
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
   }
 })

@@ -9,6 +9,7 @@ import type { GitHubSource, GraphSource } from './github/source.ts'
 import { graphSvg, readGraph, runGraphCollector } from './graphs.ts'
 import { buildInstruction, publicTemplate } from './instruction.ts'
 import { homePage } from './render/home.ts'
+import { notFoundPage } from './render/not-found.ts'
 import { securityHeaders } from './security.ts'
 import { iso, isOwner, isRepoName, issueUrl } from './text.ts'
 
@@ -86,8 +87,15 @@ app.get('/graph/*', async (c) => {
   return c.body(graphSvg(levels, c.req.query('weeks') === '26' ? 26 : 53))
 })
 
+// A page is what a person opens: not the API, not a graph image, not a file name.
+function isPagePath(path: string): boolean {
+  return !/^\/(api|graph)\//.test(path) && !/\.[^/]*$/.test(path)
+}
+
 app.notFound((c) => {
   c.header('Cache-Control', 'no-store')
+  const reads = c.req.method === 'GET' || c.req.method === 'HEAD'
+  if (reads && isPagePath(c.req.path)) return c.html(notFoundPage(), 404)
   return c.text('Not found', 404)
 })
 
