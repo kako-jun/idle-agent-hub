@@ -1,10 +1,11 @@
 // Synthetic search nodes (shape of docs/design.md 6.3) and a scriptable source.
-import { PAGE_SIZE } from '../../src/config.ts'
+import { PAGE_SIZE, README_PATHS } from '../../src/config.ts'
 import type {
   GitHubSource,
   IssuesResult,
   ReadmeRequest,
   ReadmeResult,
+  RenderedReadme,
   RepoPage,
   SearchPage,
 } from '../../src/github/source.ts'
@@ -109,12 +110,35 @@ export function ownIssue(id: number, patch: Record<string, unknown> = {}): Recor
 
 export const BADGE_README = `# readme\n\n![w](${ORIGIN}/badge.svg)\n`
 
+/** README files at the first of the README paths. */
+export const found = (...texts: string[]) => ({
+  kind: 'found' as const,
+  files: texts.map((text, i) => ({ path: README_PATHS[i]!, text })),
+})
+
+/**
+ * A stand-in for GitHub's rendering, good enough for the plain READMEs of these tests: comments
+ * vanish, and images keep their address in data-canonical-src.
+ */
+export function render(markdown: string): string {
+  const shown = markdown.replace(/<!--[^]*?-->/g, '')
+  return [...shown.matchAll(/(?:!\[[^\]\n]*\]\(|<img src=")([^)"\s]+)/g)]
+    .map(([, url]) => `<img src="https://camo.example/x" data-canonical-src="${url}">`)
+    .join('')
+}
+
 type Readme = ReadmeResult extends infer R ? (R extends unknown ? Omit<R, 'repoId'> : never) : never
 
 /** Serves `nodes` in pages; every part can be overridden to inject failures. */
 export class FakeSource implements GitHubSource {
   nodes: unknown[]
-  readmeFor: (repo: ReadmeRequest) => Readme = () => ({ kind: 'found', texts: ['# readme'] })
+  readmeFor: (repo: ReadmeRequest) => Readme = () => found('# readme')
+  /** What GitHub displays; by default the rendering of the first README file. */
+  renderedFor: ((owner: string, name: string) => RenderedReadme) | null = null
+  renderedError: Error | null = null
+  renderedCalls: string[] = []
+  /** The page size asked for by each search. */
+  pageSizes: number[] = []
   searchError: Error | null = null
   readmeError: Error | null = null
   page: Partial<SearchPage> = {}
@@ -135,11 +159,12 @@ export class FakeSource implements GitHubSource {
     this.nodes = nodes
   }
 
-  async searchPage(after: string | null): Promise<SearchPage> {
+  async searchPage(after: string | null, first = PAGE_SIZE): Promise<SearchPage> {
     this.searches.push(after)
+    this.pageSizes.push(first)
     if (this.searchError) throw this.searchError
     const start = Number(after ?? 0)
-    const end = start + PAGE_SIZE
+    const end = start + first
     return {
       issueCount: this.nodes.length,
       hasNextPage: end < this.nodes.length,
@@ -155,6 +180,16 @@ export class FakeSource implements GitHubSource {
     this.readmeCalls.push(repos)
     if (this.readmeError) throw this.readmeError
     return repos.map((repo) => ({ repoId: repo.id, ...this.readmeFor(repo) }) as ReadmeResult)
+  }
+
+  async renderedReadme(owner: string, name: string): Promise<RenderedReadme> {
+    this.renderedCalls.push(`${owner}/${name}`)
+    if (this.renderedError) throw this.renderedError
+    if (this.renderedFor) return this.renderedFor(owner, name)
+    const repo = this.readmeCalls.flat().find((r) => r.owner === owner && r.name === name)!
+    const answer = this.readmeFor(repo)
+    const file = answer.kind === 'found' ? answer.files[0]! : null
+    return file ? { kind: 'found', path: file.path, html: render(file.text) } : { kind: 'missing' }
   }
 
   async repoSearchPage(host: string, after: string | null): Promise<RepoPage> {

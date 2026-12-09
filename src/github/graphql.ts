@@ -1,5 +1,6 @@
 import {
   PAGE_SIZE,
+  README_HTML_MAX_BYTES,
   README_MAX_BYTES,
   README_PATHS,
   REPO_PAGE_SIZE,
@@ -11,6 +12,7 @@ import {
   badgeSearchQuery,
   buildOpenIssuesQuery,
   buildReadmeQuery,
+  buildReadmeSizeQuery,
   buildUserGraphQuery,
   SEARCH_TASKS_QUERY,
 } from './queries.ts'
@@ -20,6 +22,7 @@ import {
   type GraphSource,
   type UserGraphs,
   type ReadmeRequest,
+  type RenderedReadme,
   type IssuesResult,
   type ReadmeResult,
   type RepoPage,
@@ -83,6 +86,35 @@ function commitLevels(weeks: unknown, now: Date): string | null {
   const busiest = Math.max(1, ...counts)
   return counts.map((count) => Math.ceil((4 * count) / busiest)).join('') || null
 }
+
+// The start of GitHub's rendering says which file it is.
+const README_PATH = /^\s*<div id="readme"[^<>]*? data-path="([^"<>]*)"/
+
+/** The body as text, or null as soon as it is longer than `max` bytes. */
+async function readBounded(response: Response, max: number): Promise<string | null> {
+  if (!response.body) return ''
+  const decoder = new TextDecoder()
+  let text = ''
+  let bytes = 0
+  for await (const chunk of response.body) {
+    bytes += chunk.byteLength
+    if (bytes > max) return null
+    text += decoder.decode(chunk, { stream: true })
+  }
+  return text + decoder.decode()
+}
+
+/** The blobs among the README paths of one repository answer. */
+const blobsOf = (data: Record<string, any>) =>
+  README_PATHS.flatMap((path, p) => {
+    const blob = data[`p${p}`]
+    // A directory with a README name comes back as an empty object: not a blob.
+    return typeof blob?.byteSize === 'number' ? [{ path, blob }] : []
+  })
+
+const unreadable = (blobs: { blob: any }[]) =>
+  blobs.some(({ blob }) => blob.isTruncated || blob.isBinary) ||
+  blobs.reduce((sum, { blob }) => sum + blob.byteSize, 0) > README_MAX_BYTES
 
 export class GraphQLSource implements GitHubSource, GraphSource {
   readonly #token: string
@@ -195,33 +227,41 @@ export class GraphQLSource implements GitHubSource, GraphSource {
     }
   }
 
-  async repoGraph(owner: string, name: string, now: Date): Promise<string | null> {
+  /** A REST GET for one repository. Only a rate limit and failures throw. */
+  async #get(path: string, accept: string, expected: number[]): Promise<Response> {
     if (!this.#token) throw this.#error('GITHUB_TOKEN not set')
-    if (!isOwner(owner) || !isRepoName(name)) return null
     const send = this.#fetch
     let response: Response
     try {
-      response = await send(`${REST}/repos/${owner}/${name}/stats/commit_activity`, {
+      response = await send(`${REST}${path}`, {
         headers: {
           Authorization: `Bearer ${this.#token}`,
           'User-Agent': 'idle-agent-hub',
-          Accept: 'application/vnd.github+json',
+          Accept: accept,
         },
       })
     } catch {
       throw this.#error('GitHub request failed')
     }
+    if (response.ok || expected.includes(response.status)) return response
+    const { status, headers } = response
+    // A 403 can also mean that this one repository is blocked.
+    const limited =
+      status === 429 ||
+      (status === 403 &&
+        (headers.has('retry-after') || headers.get('x-ratelimit-remaining') === '0'))
+    throw this.#error(`GitHub responded ${status}`, limited ? retryAfter(headers) : undefined)
+  }
+
+  async repoGraph(owner: string, name: string, now: Date): Promise<string | null> {
+    if (!isOwner(owner) || !isRepoName(name)) return null
+    const response = await this.#get(
+      `/repos/${owner}/${name}/stats/commit_activity`,
+      'application/vnd.github+json',
+      [404],
+    )
     // 202: GitHub is still computing. 204: no commits. 404: gone.
     if ([202, 204, 404].includes(response.status)) return null
-    if (!response.ok) {
-      const { status, headers } = response
-      // A 403 can also mean that this one repository is blocked.
-      const limited =
-        status === 429 ||
-        (status === 403 &&
-          (headers.has('retry-after') || headers.get('x-ratelimit-remaining') === '0'))
-      throw this.#error(`GitHub responded ${status}`, limited ? retryAfter(headers) : undefined)
-    }
     try {
       return commitLevels(await response.json(), now)
     } catch {
@@ -229,10 +269,30 @@ export class GraphQLSource implements GitHubSource, GraphSource {
     }
   }
 
-  async searchPage(after: string | null): Promise<SearchPage> {
+  async renderedReadme(owner: string, name: string): Promise<RenderedReadme> {
+    if (!isOwner(owner) || !isRepoName(name)) return { kind: 'missing' }
+    const response = await this.#get(
+      `/repos/${owner}/${name}/readme`,
+      'application/vnd.github.html',
+      [404],
+    )
+    if (response.status === 404) return { kind: 'missing' }
+    let html: string | null
+    try {
+      html = await readBounded(response, README_HTML_MAX_BYTES)
+    } catch {
+      throw this.#error('GitHub request failed')
+    }
+    if (html === null) return { kind: 'too_large' }
+    const path = README_PATH.exec(html.slice(0, 1000))?.[1]
+    if (path === undefined) throw this.#error('GitHub README has an unexpected shape')
+    return { kind: 'found', path, html }
+  }
+
+  async searchPage(after: string | null, first = PAGE_SIZE): Promise<SearchPage> {
     const { search, page } = await this.#search(SEARCH_TASKS_QUERY, {
       q: SEARCH_QUERY,
-      first: PAGE_SIZE,
+      first,
       after,
     })
     if (typeof search.issueCount !== 'number') {
@@ -292,26 +352,48 @@ export class GraphQLSource implements GitHubSource, GraphSource {
     })
   }
 
+  /** Two requests, so that the text of an oversized README is never downloaded. */
   async readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]> {
     if (repos.length === 0) return []
-    const answers = await this.#perRepository(repos, buildReadmeQuery(repos.length))
-    return answers.map(({ repoId, kind, data }): ReadmeResult => {
-      if (kind !== 'ok') return { repoId, kind }
-      // A directory with a README name comes back as an empty object: not a blob.
-      const blobs = README_PATHS.map((_, p) => data![`p${p}`]).filter(
-        (blob) => typeof blob?.byteSize === 'number',
-      )
-      const unreadable = blobs.some(
-        (blob) =>
-          blob.isTruncated ||
-          blob.isBinary ||
-          blob.byteSize > README_MAX_BYTES ||
-          typeof blob.text !== 'string',
-      )
-      if (blobs.length === 0) return { repoId, kind: 'missing' }
-      if (unreadable) return { repoId, kind: 'too_large' }
-      return { repoId, kind: 'found', texts: blobs.map((blob) => blob.text as string) }
-    })
+    const sizes = await this.#perRepository(repos, buildReadmeSizeQuery(repos.length))
+    const results: ReadmeResult[] = []
+    const wanted: { repo: ReadmeRequest; paths: string[] }[] = []
+    for (const { repoId, kind, data } of sizes) {
+      if (kind !== 'ok') {
+        results.push({ repoId, kind })
+        continue
+      }
+      const blobs = blobsOf(data!)
+      if (blobs.length === 0) results.push({ repoId, kind: 'missing' })
+      else if (unreadable(blobs)) results.push({ repoId, kind: 'too_large' })
+      else {
+        const repo = repos.find((candidate) => candidate.id === repoId)!
+        wanted.push({ repo, paths: blobs.map(({ path }) => path) })
+      }
+    }
+    if (wanted.length === 0) return results
+
+    const answers = await this.#perRepository(
+      wanted.map(({ repo }) => repo),
+      buildReadmeQuery(wanted.map(({ paths }) => paths)),
+    )
+    for (const { repoId, kind, data } of answers) {
+      if (kind !== 'ok') {
+        results.push({ repoId, kind })
+        continue
+      }
+      const blobs = blobsOf(data!)
+      const paths = wanted.find(({ repo }) => repo.id === repoId)!.paths
+      // Changed between the two requests: nothing is known now.
+      if (blobs.length !== paths.length) continue
+      if (unreadable(blobs) || blobs.some(({ blob }) => typeof blob.text !== 'string')) {
+        results.push({ repoId, kind: 'too_large' })
+      } else {
+        const files = blobs.map(({ path, blob }) => ({ path, text: blob.text as string }))
+        results.push({ repoId, kind: 'found', files })
+      }
+    }
+    return results
   }
 
   async openIssues(repos: ReadmeRequest[]): Promise<IssuesResult[]> {

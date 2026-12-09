@@ -9,13 +9,16 @@ CREATE TABLE repos (
   primary_language  TEXT,
   owner_type        TEXT                          -- decides which graph is shown
                     CHECK (owner_type IN ('User','Organization')),
+  is_fork           INTEGER NOT NULL DEFAULT 0    -- a fork never has a badge
+                    CHECK (is_fork IN (0,1)),
   readme_state      TEXT NOT NULL DEFAULT 'unchecked'
                     CHECK (readme_state IN ('unchecked','ok','missing','opted_out','too_large','error')),
   badge             TEXT                          -- first badge image in the README
                     CHECK (badge IN ('text','mint','silver','navy','orange')),
-  readme_checked_at TEXT,                         -- ISO 8601 UTC
-  readme_prev_at    TEXT,                         -- the check before: breaks ties in the queue
-  issues_checked_at TEXT,                         -- last badge issue scan
+  readme_checked_at TEXT,                         -- ISO 8601 UTC, last answer: decides visibility
+  readme_tried_at   TEXT,                         -- last turn in the queue, answered or not
+  readme_prev_at    TEXT,                         -- the turn before: breaks ties in the queue
+  issues_checked_at TEXT,                         -- last turn for a badge issue scan
   issues_prev_at    TEXT,
   discovered_at     TEXT,                         -- last time the repository search returned it
   added_at          TEXT NOT NULL,                -- place in the queues before the first check
@@ -46,11 +49,11 @@ CREATE TABLE tasks (
 );
 CREATE INDEX tasks_sweep ON tasks (label_sweep);
 
--- Operator-maintained removals. value is lower-case:
+-- Operator-maintained removals. value is matched without case:
 --   owner: "someone"   repo: "someone/project"   issue: "someone/project#12"
 CREATE TABLE blocklist (
   kind       TEXT NOT NULL CHECK (kind IN ('owner','repo','issue')),
-  value      TEXT NOT NULL,
+  value      TEXT NOT NULL COLLATE NOCASE,
   reason     TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   PRIMARY KEY (kind, value)
@@ -65,8 +68,8 @@ CREATE TABLE graphs (
   checked_at TEXT NOT NULL                        -- last attempt
 );
 
--- Key/value collector state: sweep_id, sweep_seen, cursor, badge_cursor, badge_seen, backoff_until,
--- graph_backoff_until.
+-- Key/value collector state: sweep_id, sweep_seen, cursor, cursor_tries, badge_cursor, badge_seen,
+-- badge_tries, backoff_until, graph_backoff_until. An empty value means that the key is not set.
 CREATE TABLE collector_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

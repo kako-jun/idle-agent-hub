@@ -232,6 +232,12 @@ ol {
   font-size: 12px;
 }
 
+.issue-url {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .activity {
   clear: right;
 }
@@ -275,6 +281,8 @@ button.primary {
 }
 
 /* Without this, `display` above would override the hidden attribute. */
+details[hidden],
+.nojs[hidden],
 button[hidden] {
   display: none;
 }

@@ -12,6 +12,7 @@ import {
   BADGE_README,
   FakeSource,
   issue,
+  found,
   LABEL,
   labeled,
   ORIGIN,
@@ -31,7 +32,12 @@ const rows = (db: SqliteD1, sql: string) =>
     .all()
     .map((row) => ({ ...row }))
 const state = (db: SqliteD1) =>
-  Object.fromEntries(rows(db, 'SELECT * FROM collector_state').map((r) => [r.key, r.value]))
+  Object.fromEntries(
+    rows(db, `SELECT * FROM collector_state WHERE value <> ''`).map((r) => [r.key, r.value]),
+  )
+// Which repositories a request asked about; the order inside a batch means nothing.
+const batches = (calls: { id: number }[][]) =>
+  calls.map((call) => call.map((r) => r.id).sort((a, b) => a - b))
 const taskIds = (db: SqliteD1) => rows(db, 'SELECT id FROM tasks ORDER BY id').map((r) => r.id)
 const snapshot = (db: SqliteD1) => ({
   tasks: rows(db, 'SELECT * FROM tasks ORDER BY id'),
@@ -176,7 +182,9 @@ test('nothing is deleted after an incomplete page', async () => {
   await runCollector(db, source, at(20 * MINUTE))
   assert.ok(taskIds(db).includes(900))
   await runCollector(db, source, at(30 * MINUTE))
-  assert.deepEqual(source.searches, [null, '50'])
+  assert.deepEqual(source.searches, [null, '25'])
+  assert.ok(taskIds(db).includes(900))
+  await runCollector(db, source, at(40 * MINUTE))
   assert.ok(!taskIds(db).includes(900))
   assert.equal(taskIds(db).length, 56)
 })
@@ -211,10 +219,10 @@ test('a new blocklist entry hides at once and deletes on the next evaluation', a
 
 test('repo cap holds across pages of one sweep', async () => {
   const db = createTestDb()
-  // 10 accepted on page 1, 40 others, then 15 more of the same repository on page 2.
+  // 10 accepted on page 1, 15 others, then 15 more of the same repository on page 2.
   const same = (from: number, n: number) =>
     Array.from({ length: n }, (_, i) => issue({ id: from + i }))
-  const filler = Array.from({ length: 40 }, () => null)
+  const filler = Array.from({ length: 15 }, () => null)
   const source = new FakeSource([...same(1, 10), ...filler, ...same(11, 15)])
   await runCollector(db, source, at(0))
   const second = await runCollector(db, source, at(10 * MINUTE))
@@ -236,14 +244,16 @@ test('SourceError with retryAfter: backoff, then skipped; cursor and rows unchan
   const skipped = await runCollector(db, source, at(20 * MINUTE))
   assert.equal(skipped.status, 'skipped')
   assert.equal(source.searches.length, 1)
-  assert.equal(state(db).cursor, '50')
+  assert.equal(state(db).cursor, '25')
+  // A rate limit says nothing about the page: the attempt does not count.
+  assert.equal(state(db).cursor_tries, '0')
   assert.equal(state(db).sweep_id, '1')
   assert.deepEqual(snapshot(db), before)
 
   // After the backoff the sweep resumes at the kept cursor.
   source.searchError = null
   await runCollector(db, source, at(HOUR))
-  assert.equal(source.searches.at(-1), '50')
+  assert.equal(source.searches.at(-1), '25')
 })
 
 test('repeated search errors delete nothing before 7 d, and the purge still runs after', async () => {
@@ -280,18 +290,19 @@ test('a repository whose README errors goes to the back and blocks nobody', asyn
   const db = createTestDb()
   const source = new FakeSource()
   source.badgeRepos = Array.from({ length: 7 }, (_, i) => repository(i + 1, `r${i + 1}`))
-  source.readmeFor = (repo) =>
-    repo.id === 1 ? { kind: 'error' } : { kind: 'found', texts: [BADGE_README] }
+  source.readmeFor = (repo) => (repo.id === 1 ? { kind: 'error' } : found(BADGE_README))
   source.issuesFor = (repo) => [ownIssue(repo.id)]
   const options = { siteOrigin: ORIGIN, readmeTtlMinutes: 0 }
   const first = await runCollector(db, source, at(0), options)
   assert.equal(first.status, 'ok')
   assert.equal(first.detail, 'readme check failed for example-org/r1')
   await runCollector(db, source, at(10 * MINUTE), options)
-  assert.deepEqual(
-    source.readmeCalls[1]!.map((r) => r.id),
-    [6, 7, 1, 2, 3],
-  )
+  await runCollector(db, source, at(20 * MINUTE), options)
+  assert.deepEqual(batches(source.readmeCalls), [
+    [1, 2, 3],
+    [4, 5, 6],
+    [1, 2, 7],
+  ])
   const shown = await visible(db, at(10 * MINUTE))
   assert.equal(shown.length, 6)
   assert.ok(!shown.includes('example-org/r1#1'))
@@ -424,30 +435,29 @@ test('the badge that appears first wins, and a later README change replaces it',
   const cases: [string[], string | null][] = [
     [[`${image('badge/navy.webp')} ${image('badge/mint.webp')}`], 'navy'],
     [[`${image('badge.svg')} ${image('badge/mint.webp')}`], 'text'],
-    [['# no badge', image('badge/orange.webp'), image('badge/mint.webp')], 'orange'],
+    // Only the README that GitHub displays carries the badge.
+    [['# no badge', image('badge/orange.webp')], null],
+    [[image('badge/orange.webp'), image('badge/mint.webp')], 'orange'],
     [['# no badge'], null],
   ]
   for (const [i, [texts, expected]] of cases.entries()) {
-    source.readmeFor = () => ({ kind: 'found', texts })
+    source.readmeFor = () => found(...texts)
     await runCollector(db, source, at(i * MINUTE), { siteOrigin: ORIGIN, readmeTtlMinutes: 0 })
     assert.equal(badge(), expected, texts.join())
   }
 })
 
-test('README stage: at most 5 repositories per run, unchecked first', async () => {
+test('README stage: at most 3 repositories per run, unchecked first', async () => {
   const db = createTestDb()
   const source = new FakeSource(
-    Array.from({ length: 7 }, (_, i) => issue({ id: i + 1, repoId: i + 1, name: `r${i + 1}` })),
+    Array.from({ length: 5 }, (_, i) => issue({ id: i + 1, repoId: i + 1, name: `r${i + 1}` })),
   )
   await runCollector(db, source, at(0), { readmeTtlMinutes: 0 })
   await runCollector(db, source, at(10 * MINUTE), { readmeTtlMinutes: 0 })
-  assert.deepEqual(
-    source.readmeCalls.map((call) => call.map((r) => r.id)),
-    [
-      [1, 2, 3, 4, 5],
-      [6, 7, 1, 2, 3],
-    ],
-  )
+  assert.deepEqual(batches(source.readmeCalls), [
+    [1, 2, 3],
+    [1, 4, 5],
+  ])
 })
 
 test('recreated repositories and issues do not block later runs; first_seen_at is kept', async () => {
@@ -524,7 +534,7 @@ const NO = 'idle-agent-hub: no'
 /** One repository with a badge: issue 1 is labelled, issue 2 is the owner's own. */
 function badgeAndLabel() {
   const source = new FakeSource([issue({ id: 1 })])
-  source.readmeFor = () => ({ kind: 'found', texts: [BADGE_README] })
+  source.readmeFor = () => found(BADGE_README)
   source.issuesFor = () => [ownIssue(2), ownIssue(1, { labels: { nodes: [{ name: LABEL }] } })]
   return source
 }
@@ -633,8 +643,7 @@ test('precedence: every row, with both sources seeing the issue', async () => {
     const labelNode = issue({ id: 1, patch: { authorAssociation: 'OWNER', ...patch } })
     const source = new FakeSource(c.labelled ? [labelNode] : [])
     source.badgeRepos = [repository()]
-    source.readmeFor = () =>
-      c.readme === null ? { kind: 'too_large' } : { kind: 'found', texts: [c.readme] }
+    source.readmeFor = () => (c.readme === null ? { kind: 'too_large' } : found(c.readme))
     const assigned = Boolean(c.issue?.assignees)
     // GitHub filters assigned and closed issues out of the scan, but they are checked again.
     source.issuesFor = () => (c.issue?.state && !assigned ? [] : [ownIssue(1, patch)])
@@ -646,9 +655,9 @@ test('precedence: every row, with both sources seeing the issue', async () => {
 
 test('removing the badge unlists badge-listed issues and keeps labelled ones', async () => {
   const removals = [
-    { kind: 'found' as const, texts: ['# no badge any more'] },
-    { kind: 'found' as const, texts: [`<!-- ![w](${ORIGIN}/badge.svg) -->`] },
-    { kind: 'found' as const, texts: [`${BADGE_README}\n${NO}`] },
+    found('# no badge any more'),
+    found(`<!-- ![w](${ORIGIN}/badge.svg) -->`),
+    found(`${BADGE_README}\n${NO}`),
     { kind: 'missing' as const },
   ]
   for (const readme of removals) {
@@ -798,7 +807,7 @@ test('discovery: quoted host, forks and blocked ones ignored, a mention lists no
     repository(4, 'old', { isArchived: true }),
     null,
   ]
-  source.readmeFor = () => ({ kind: 'found', texts: [`see ${ORIGIN}/badge.svg`] })
+  source.readmeFor = () => found(`see ${ORIGIN}/badge.svg`)
   await runCollector(db, source, at(0), BADGE)
   assert.deepEqual(source.repoSearches, [['idle-agent-hub.llll-ll.com', null]])
   assert.deepEqual(rows(db, 'SELECT name, badge FROM repos'), [{ name: 'mention', badge: null }])
@@ -830,21 +839,20 @@ test('badge repositories rotate fairly through the issue scan, failures included
   const db = createTestDb()
   const source = new FakeSource()
   source.badgeRepos = Array.from({ length: 5 }, (_, i) => repository(i + 1, `r${i + 1}`))
-  source.readmeFor = () => ({ kind: 'found', texts: [BADGE_README] })
+  source.readmeFor = () => found(BADGE_README)
   source.scanFor = (repo) =>
     repo.id === 1
       ? { kind: 'error' }
       : { kind: 'found', repository: repository(repo.id, repo.name), issues: [] }
-  for (let i = 0; i < 4; i++) await runCollector(db, source, at(i * 10 * MINUTE), BADGE)
-  assert.deepEqual(
-    source.scanCalls.map((call) => call.map((r) => r.id)),
-    [
-      [1, 2, 3],
-      [4, 5, 1],
-      [2, 3, 4],
-      [5, 1, 2],
-    ],
-  )
+  for (let i = 0; i < 5; i++) await runCollector(db, source, at(i * 10 * MINUTE), BADGE)
+  // The READMEs are checked three at a time, so the later two join from the second run on.
+  assert.deepEqual(batches(source.scanCalls), [
+    [1, 2, 3],
+    [1, 4, 5],
+    [2, 3, 4],
+    [1, 2, 5],
+    [1, 3, 4],
+  ])
 })
 
 test('a flood of new candidates does not starve the re-checks', async () => {
@@ -852,21 +860,18 @@ test('a flood of new candidates does not starve the re-checks', async () => {
   const source = new FakeSource()
   const repos = (from: number, n: number) =>
     Array.from({ length: n }, (_, i) => repository(from + i, `r${from + i}`))
-  source.badgeRepos = repos(1, 5)
+  source.badgeRepos = repos(1, 3)
   await runCollector(db, source, at(0), BADGE)
   source.badgeRepos = repos(100, 50)
   await runCollector(db, source, at(7 * HOUR), BADGE)
-  assert.deepEqual(
-    source.readmeCalls[1]!.map((r) => r.id),
-    [1, 2, 3, 4, 5],
-  )
+  assert.deepEqual(batches(source.readmeCalls)[1], [1, 2, 3])
 })
 
 test('cap: 20 per repository for both sources together, labelled first', async () => {
   const db = createTestDb()
   const labelledNodes = Array.from({ length: 8 }, (_, i) => issue({ id: 100 + i }))
   const source = new FakeSource(labelledNodes)
-  source.readmeFor = () => ({ kind: 'found', texts: [BADGE_README] })
+  source.readmeFor = () => found(BADGE_README)
   source.issuesFor = () => Array.from({ length: 30 }, (_, i) => ownIssue(30 - i))
   await runCollector(db, source, at(0), BADGE)
   const tasks = await listVisibleTasks(db, at(0))
@@ -908,13 +913,11 @@ test('a run stays within 50 D1 statements with every stage busy', async () => {
   const source = badgeAndLabel()
   source.badgeRepos = Array.from({ length: 50 }, (_, i) => repository(i + 10, `r${i}`))
   source.readmeFor = (repo) =>
-    repo.id === 10
-      ? { kind: 'gone' }
-      : repo.id === 11
-        ? { kind: 'missing' }
-        : { kind: 'found', texts: [BADGE_README] }
+    repo.id === 10 ? { kind: 'gone' } : repo.id === 11 ? { kind: 'missing' } : found(BADGE_README)
   for (let i = 0; i < 3; i++) {
     statements = 0
+    // The last run also has to store a backoff.
+    if (i === 2) source.repoPage = { rateRemaining: 1 }
     await runCollector(db, source, at(i * 10 * MINUTE), { ...BADGE, readmeTtlMinutes: 0 })
     // The graph stage shares the invocation: give it work and a failure to record.
     inner.raw.exec(`UPDATE repos SET owner_type = 'Organization'`)
@@ -922,4 +925,210 @@ test('a run stays within 50 D1 statements with every stage busy', async () => {
     await runGraphCollector(db, limitedGraphs, at(i * 10 * MINUTE))
     assert.ok(statements < 50, `${statements} statements`)
   }
+})
+
+// ---- Regressions: progress is durable, and no repository or page can hold a queue.
+
+/** Stands for a run killed by the CPU limit: not a SourceError, nothing after it happens. */
+const KILLED = new Error('killed')
+
+test('a run killed while working on a batch does not get the same batch next time', async () => {
+  const db = createTestDb()
+  const source = new FakeSource()
+  source.badgeRepos = Array.from({ length: 5 }, (_, i) => repository(i + 1, `r${i + 1}`))
+  source.readmeError = KILLED
+  const options = { siteOrigin: ORIGIN, readmeTtlMinutes: 0 }
+  await assert.rejects(runCollector(db, source, at(0), options))
+  // The turn is recorded, but nothing counts as checked.
+  assert.deepEqual(
+    rows(db, 'SELECT count(readme_tried_at) AS tried, count(readme_checked_at) AS ok FROM repos'),
+    [{ tried: 3, ok: 0 }],
+  )
+  source.readmeError = null
+  await runCollector(db, source, at(10 * MINUTE), options)
+  assert.deepEqual(batches(source.readmeCalls)[1], [1, 4, 5])
+})
+
+test('each stage saves its own progress: a later stage failing hard loses none of it', async () => {
+  const db = createTestDb()
+  const source = new FakeSource(Array.from({ length: 30 }, (_, i) => issue({ id: i + 1 })))
+  source.badgeRepos = [repository()]
+  source.repoPage = { hasNextPage: true, endCursor: 'next' }
+  source.readmeError = KILLED
+  await assert.rejects(runCollector(db, source, at(0)))
+  assert.equal(state(db).cursor, '25')
+  assert.equal(state(db).sweep_id, '1')
+  assert.equal(state(db).badge_cursor, 'next')
+  assert.equal(state(db).cursor_tries, undefined)
+})
+
+test('a search page that keeps killing the run is retried smaller, then abandoned', async () => {
+  const db = createTestDb()
+  const source = new FakeSource(Array.from({ length: 60 }, (_, i) => issue({ id: i + 1 })))
+  await runCollector(db, source, at(0))
+  source.searchError = KILLED
+  for (let i = 1; i <= 5; i++) await assert.rejects(runCollector(db, source, at(i * MINUTE)))
+  assert.deepEqual(source.pageSizes.slice(1), [25, 12, 6, 3, 1])
+  source.searchError = null
+  await runCollector(db, source, at(10 * MINUTE))
+  assert.equal(source.searches.at(-1), null)
+  assert.equal(source.pageSizes.at(-1), 25)
+  assert.equal(state(db).sweep_id, '2')
+})
+
+test('a smaller retry that succeeds moves on', async () => {
+  const db = createTestDb()
+  const source = new FakeSource(Array.from({ length: 60 }, (_, i) => issue({ id: i + 1 })))
+  source.searchError = new SourceError('GitHub responded 502')
+  await runCollector(db, source, at(0))
+  source.searchError = null
+  await runCollector(db, source, at(10 * MINUTE))
+  assert.equal(state(db).cursor, '12')
+  assert.equal(state(db).cursor_tries, undefined)
+})
+
+test('a repository search page that keeps failing is abandoned', async () => {
+  const db = createTestDb()
+  const source = new FakeSource()
+  source.repoPage = { hasNextPage: true, endCursor: 'stuck' }
+  await runCollector(db, source, at(0), BADGE)
+  source.repoSearchError = new SourceError('GitHub responded 502')
+  for (let i = 1; i <= 6; i++) await runCollector(db, source, at(i * MINUTE), BADGE)
+  assert.deepEqual(
+    source.repoSearches.map(([, after]) => after),
+    [null, 'stuck', 'stuck', 'stuck', 'stuck', 'stuck', null],
+  )
+})
+
+test('one repository that fails the whole request does not spoil the others', async () => {
+  const db = createTestDb()
+  const source = new FakeSource()
+  source.badgeRepos = [repository(1, 'a'), repository(2, 'poison'), repository(3, 'c')]
+  source.readmeFor = (repo) => {
+    if (repo.name === 'poison') throw new SourceError('GitHub responded 502')
+    return found(BADGE_README)
+  }
+  source.scanFor = (repo) => {
+    if (repo.name === 'a') throw new SourceError('GitHub responded 502')
+    return { kind: 'found', repository: repository(repo.id, repo.name), issues: [] }
+  }
+  const run = await runCollector(db, source, at(0), BADGE)
+  assert.equal(
+    run.detail,
+    'readme check failed for example-org/poison; badge issue scan failed for example-org/a',
+  )
+  assert.deepEqual(rows(db, 'SELECT name, badge FROM repos ORDER BY id'), [
+    { name: 'a', badge: 'text' },
+    { name: 'poison', badge: null },
+    { name: 'c', badge: 'text' },
+  ])
+})
+
+test('failed and unanswered repositories wait their turn like the others', async () => {
+  const db = createTestDb()
+  const source = new FakeSource()
+  source.badgeRepos = Array.from({ length: 6 }, (_, i) => repository(i + 1, `r${i + 1}`))
+  const options = { siteOrigin: ORIGIN, readmeTtlMinutes: 0 }
+  source.readmeError = new SourceError('GitHub responded 502')
+  await runCollector(db, source, at(0), options)
+  source.readmeError = null
+  // A null alias without an error: the source leaves the repository out.
+  const answer = source.readmes.bind(source)
+  source.readmes = async (repos) => (await answer(repos)).filter(() => false)
+  await runCollector(db, source, at(10 * MINUTE), options)
+  await runCollector(db, source, at(20 * MINUTE), options)
+  assert.deepEqual(batches(source.readmeCalls.slice(-2)), [
+    [4, 5, 6],
+    [1, 2, 3],
+  ])
+  assert.deepEqual(rows(db, 'SELECT count(readme_checked_at) AS n FROM repos'), [{ n: 0 }])
+})
+
+test('the rendered README is asked for only when it could matter', async () => {
+  const db = createTestDb()
+  const source = new FakeSource()
+  source.badgeRepos = ['plain', 'no', 'badge'].map((name, i) => repository(i + 1, name))
+  source.readmeFor = (repo) =>
+    found(
+      repo.name === 'plain'
+        ? '# x'
+        : repo.name === 'no'
+          ? `${BADGE_README}\n<!-- ${NO} -->`
+          : BADGE_README,
+    )
+  await runCollector(db, source, at(0), BADGE)
+  assert.deepEqual(source.renderedCalls, ['example-org/badge'])
+})
+
+test('the rendering decides; if it cannot be had, nothing changes and the badge expires', async () => {
+  const db = createTestDb()
+  const source = badgeAndLabel()
+  source.nodes = []
+  source.badgeRepos = [repository()]
+  const options = { siteOrigin: ORIGIN, readmeTtlMinutes: 0 }
+  const badge = () => rows(db, 'SELECT badge, readme_state, readme_checked_at AS at FROM repos')[0]!
+  // The source mentions the badge, but GitHub does not display it.
+  source.renderedFor = () => ({ kind: 'found', path: 'README.md', html: '<pre>x</pre>' })
+  await runCollector(db, source, at(0), options)
+  assert.equal(badge().badge, null)
+  source.renderedFor = null
+  await runCollector(db, source, at(10 * MINUTE), options)
+  assert.equal(badge().badge, 'text')
+  const before = badge()
+
+  source.renderedError = new SourceError('GitHub responded 502')
+  const run = await runCollector(db, source, at(20 * MINUTE), options)
+  assert.equal(run.detail, 'readme check failed for example-org/tool')
+  assert.deepEqual(badge(), before)
+  assert.deepEqual(await visible(db, at(25 * HOUR)), [])
+
+  source.renderedError = new SourceError('GitHub responded 429', '2026-12-09T02:00:00Z')
+  await runCollector(db, source, at(30 * MINUTE), options)
+  assert.equal(state(db).backoff_until, '2026-12-09T02:00:00Z')
+  assert.deepEqual(badge(), before)
+})
+
+test('rendered README missing, too large or of an unchecked file gives no badge', async () => {
+  const answers = [
+    [{ kind: 'missing' }, 'ok'],
+    [{ kind: 'too_large' }, 'too_large'],
+    [{ kind: 'found', path: 'README.adoc', html: `<img src="${ORIGIN}/badge.svg">` }, 'ok'],
+  ] as const
+  for (const [answer, readme_state] of answers) {
+    const db = createTestDb()
+    const source = badgeAndLabel()
+    source.renderedFor = () => answer
+    await runCollector(db, source, at(0), BADGE)
+    assert.deepEqual(rows(db, 'SELECT badge, readme_state FROM repos'), [
+      { badge: null, readme_state },
+    ])
+  }
+})
+
+test('a fork never has a badge: not shown, not in the JSON, not scanned', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1, repo: { isFork: true } })])
+  source.readmeFor = () => found(BADGE_README)
+  await runCollector(db, source, at(0), BADGE)
+  const [task] = await listVisibleTasks(db, at(0))
+  assert.equal(task!.listed_by, 'label')
+  assert.equal(task!.badge, null)
+  assert.deepEqual(rows(db, 'SELECT badge, readme_state FROM repos'), [
+    { badge: null, readme_state: 'ok' },
+  ])
+  assert.deepEqual(source.scanCalls, [])
+  assert.deepEqual(source.renderedCalls, [])
+  // Even a stored badge would not be shown for a fork.
+  db.raw.exec(`UPDATE repos SET badge = 'mint'`)
+  assert.equal((await listVisibleTasks(db, at(0)))[0]!.badge, null)
+})
+
+test('a blocklist value with capitals works like any other', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 })])
+  await runCollector(db, source, at(0))
+  db.raw.exec(`INSERT INTO blocklist (kind, value) VALUES ('repo', 'Example-Org/TOOL')`)
+  assert.deepEqual(await visible(db, at(0)), [])
+  await runCollector(db, source, at(10 * MINUTE))
+  assert.deepEqual(taskIds(db), [])
 })

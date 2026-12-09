@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import { runCollector } from '../src/collector.ts'
 import { GraphQLSource } from '../src/github/graphql.ts'
 import { SourceError, type GraphSource, type UserGraphs } from '../src/github/source.ts'
-import { graphSvg, runGraphCollector } from '../src/graphs.ts'
+import type { Db } from '../src/db.ts'
+import { graphSvg, readGraph, runGraphCollector } from '../src/graphs.ts'
 import { app } from '../src/index.ts'
 import { FakeSource, issue, ORIGIN } from './helpers/data.ts'
 import { createTestDb, type SqliteD1 } from './helpers/sqlite-d1.ts'
@@ -281,5 +282,37 @@ test('text colours of the palette reach 4.5:1', () => {
     const [high, low] = [luminance(colour(fg!)), luminance(colour(bg!))].sort((a, b) => b - a)
     const ratio = (high! + 0.05) / (low! + 0.05)
     assert.ok(ratio >= 4.5, `${fg} on ${bg}: ${ratio.toFixed(2)}`)
+  }
+})
+
+test('a graph request looks up only its own repositories, through indexes', async () => {
+  const db = createTestDb()
+  const queries: [string, unknown[]][] = []
+  const spy: Db = {
+    batch: (statements) => db.batch(statements),
+    prepare(sql) {
+      const statement = db.prepare(sql)
+      return {
+        ...statement,
+        bind(...values: unknown[]) {
+          queries.push([sql, values])
+          return statement.bind(...values)
+        },
+      }
+    },
+  }
+  for (const key of ['someone', 'org/project']) await readGraph(spy, key, new Date())
+  assert.equal(queries.length, 2)
+  for (const [sql, values] of queries) {
+    const plan = db.raw
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all(...(values as string[]))
+      .map((row) => String(row.detail))
+    // The blocklist is the operator's short list; tasks and repos must never be scanned.
+    assert.ok(!plan.some((step) => /^SCAN (t|r|tasks|repos)\b/.test(step)), plan.join('\n'))
+    assert.ok(
+      plan.some((step) => /^SEARCH r .*INDEX/.test(step)),
+      plan.join('\n'),
+    )
   }
 })

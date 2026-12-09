@@ -64,7 +64,7 @@ test('search request: endpoint, headers, variables; fetch has no foreign this', 
   const body = JSON.parse(String(call!.init.body))
   assert.deepEqual(body.variables, {
     q: 'is:issue is:open is:public archived:false label:"idle-agent-welcome" sort:created-asc',
-    first: 50,
+    first: 25,
     after: 'cursor-1',
   })
 })
@@ -112,19 +112,26 @@ test('README mapping: found, missing, too_large, gone', async () => {
   }
   const result = (kind: string) => [{ repoId: 11, kind }]
   assert.deepEqual(await one({ databaseId: 11, p0: blob(), p8: blob({ text: 'docs' }), p1: {} }), [
-    { repoId: 11, kind: 'found', texts: ['hello', 'docs'] },
+    {
+      repoId: 11,
+      kind: 'found',
+      files: [
+        { path: 'README.md', text: 'hello' },
+        { path: 'docs/README.md', text: 'docs' },
+      ],
+    },
   ])
   assert.deepEqual(await one({ databaseId: 11, p0: null, p1: {} }), result('missing'))
   for (const patch of [
     { isTruncated: true },
     { isBinary: true, text: null },
-    { byteSize: 524289 },
+    { byteSize: 131073 },
   ]) {
     // One unreadable candidate is enough, even next to a readable one.
     const found = { databaseId: 11, p0: blob(), p2: blob(patch) }
     assert.deepEqual(await one(found), result('too_large'), JSON.stringify(patch))
   }
-  assert.equal((await one({ databaseId: 11, p0: blob({ byteSize: 524288 }) }))[0]!.kind, 'found')
+  assert.equal((await one({ databaseId: 11, p0: blob({ byteSize: 131072 }) }))[0]!.kind, 'found')
   assert.deepEqual(await one({ databaseId: 999, p0: blob() }), result('gone'))
 })
 
@@ -144,14 +151,43 @@ test('README: another error under one repository fails that repository only', as
     [null, ['r0']],
     [{ databaseId: 11, p0: null }, ['r0', 'p0']],
   ] as const) {
+    let request = 0
     const { source } = fake(() =>
-      json({ data: { r0, r1: other }, errors: [{ type: 'FORBIDDEN', path, message: 'no' }] }),
+      // The second request asks only about the repository that answered.
+      request++ === 0
+        ? json({ data: { r0, r1: other }, errors: [{ type: 'FORBIDDEN', path, message: 'no' }] })
+        : json({ data: { r0: other } }),
     )
     assert.deepEqual(await source.readmes(REPOS), [
       { repoId: 11, kind: 'error' },
-      { repoId: 12, kind: 'found', texts: ['hello'] },
+      { repoId: 12, kind: 'found', files: [{ path: 'README.md', text: 'hello' }] },
     ])
   }
+})
+
+test('README: the text is requested only for files small enough, after their sizes', async () => {
+  const size = (byteSize: number) => ({ byteSize, isTruncated: false, isBinary: false })
+  const answers = [
+    {
+      r0: { databaseId: 11, p0: size(100_000), p5: size(40_000) },
+      r1: { databaseId: 12, p8: size(10) },
+    },
+    { r0: { databaseId: 12, p8: blob({ text: 'small' }) } },
+  ]
+  let request = 0
+  const { source, calls } = fake(() => json({ data: answers[request++] }))
+  assert.deepEqual(await source.readmes(REPOS), [
+    // Together the files are over the limit.
+    { repoId: 11, kind: 'too_large' },
+    { repoId: 12, kind: 'found', files: [{ path: 'docs/README.md', text: 'small' }] },
+  ])
+  const [first, second] = calls.map((call) => JSON.parse(String(call.init.body)))
+  assert.doesNotMatch(first.query, /\btext\b/)
+  assert.deepEqual(second.variables, { o0: 'example-user', n0: 'secret-name-two' })
+  assert.deepEqual(
+    [...second.query.matchAll(/HEAD:([^"]+)/g)].map((m) => m[1]),
+    ['docs/README.md'],
+  )
 })
 
 test('README: an error not tied to a repository, or a rate limit, discards everything', async (t) => {
@@ -280,4 +316,33 @@ test('open issues: an error under one alias fails that repository only', async (
     // Data without the issue list is not an empty list.
     { repoId: 12, kind: 'error' },
   ])
+})
+
+const rendered = (path: string, body: string) =>
+  `<div id="readme" class="md" data-path="${path}"><article>${body}</article></div>`
+
+test('rendered README: the HTML media type, the path it names, 404', async () => {
+  const { source, calls } = fake(() => new Response(rendered('.github/README.md', '<p>x</p>')))
+  assert.deepEqual(await source.renderedReadme('example-org', 'tool'), {
+    kind: 'found',
+    path: '.github/README.md',
+    html: rendered('.github/README.md', '<p>x</p>'),
+  })
+  assert.equal(calls[0]!.url, 'https://api.github.com/repos/example-org/tool/readme')
+  assert.equal(new Headers(calls[0]!.init.headers).get('Accept'), 'application/vnd.github.html')
+  const none = fake(() => json({}, 404)).source
+  assert.deepEqual(await none.renderedReadme('example-org', 'tool'), { kind: 'missing' })
+})
+
+test('rendered README: too long, unexpected or failing answers give no badge', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-09T10:00:00Z') })
+  const ask = (respond: () => Response) =>
+    fake(respond).source.renderedReadme('example-org', 'tool')
+  const long = rendered('README.md', 'x'.repeat(524_288))
+  assert.deepEqual(await ask(() => new Response(long)), { kind: 'too_large' })
+  assert.equal((await failure(ask(() => new Response('<html>')))).retryAfter, undefined)
+  assert.equal((await failure(ask(() => json({}, 502)))).retryAfter, undefined)
+  assert.equal((await failure(ask(() => json({}, 403)))).retryAfter, undefined)
+  const limited = await failure(ask(() => json({}, 429, { 'retry-after': '60' })))
+  assert.equal(limited.retryAfter, '2026-12-09T10:01:00Z')
 })

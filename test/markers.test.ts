@@ -7,6 +7,7 @@ import {
   findMarkerEvent,
   findBadge,
   hasOptOut,
+  mentionsSite,
 } from '../src/markers.ts'
 import { isOwner, isPositiveInt, isRepoName, sanitizeText } from '../src/text.ts'
 import { issue, labeled, ORIGIN, unlabeled, type IssueSpec } from './helpers/data.ts'
@@ -114,13 +115,19 @@ test('opt-out: negatives', () => {
   }
 })
 
+/** An image as GitHub renders it: shown through its proxy, the real address kept aside. */
+const shown = (url: string) =>
+  `<img src="https://camo.githubusercontent.com/ab/cd" alt="w" data-canonical-src="${url}" style="max-width: 100%;">`
+
 test('badge detection follows SITE_ORIGIN host', () => {
-  assert.ok(findBadge(`![x](${ORIGIN}/badge.svg)`, ORIGIN))
-  assert.ok(findBadge('<img src="//Idle-Agent-Hub.llll-ll.com/Badge.svg">', ORIGIN))
-  assert.ok(findBadge('![x](idle-agent-hub.llll-ll.com/badge.svg)', ORIGIN))
-  assert.ok(!findBadge('https://example.com/badge.svg', ORIGIN))
-  assert.ok(!findBadge(`![x](${ORIGIN}/other.svg)`, ORIGIN))
-  assert.ok(findBadge('![x](http://localhost:8787/badge.svg)', 'http://localhost:8787'))
+  assert.ok(findBadge(shown(`${ORIGIN}/badge.svg`), ORIGIN))
+  assert.ok(findBadge(shown('http://Idle-Agent-Hub.llll-ll.com/Badge.svg'), ORIGIN))
+  assert.ok(findBadge(`<img src="${ORIGIN}/badge.svg">`, ORIGIN))
+  assert.ok(!findBadge(shown('https://example.com/badge.svg'), ORIGIN))
+  assert.ok(!findBadge(shown(`${ORIGIN}/other.svg`), ORIGIN))
+  // A relative address is a file in the repository, not our image.
+  assert.ok(!findBadge('<img src="idle-agent-hub.llll-ll.com/badge.svg">', ORIGIN))
+  assert.ok(findBadge(shown('http://localhost:8787/badge.svg'), 'http://localhost:8787'))
 })
 
 test('badge detection accepts exactly the five badge images', () => {
@@ -128,19 +135,16 @@ test('badge detection accepts exactly the five badge images', () => {
   for (const [i, path] of paths.entries()) {
     const badge = ['text', 'mint', 'silver', 'navy', 'orange'][i]
     const url = `${ORIGIN}/${path}`
-    for (const text of [
-      `[![w](${url})](${ORIGIN}/)`,
-      `<a href="${ORIGIN}/"><img src="${url}" width="160" alt="w"></a>`,
-      `<img src=${url}>`,
-      `![w](${url}?v=2)`,
-      `.. image:: ${url}\n`,
-      `[logo]: ${url}`,
+    for (const html of [
+      shown(url),
+      shown(`${url}?v=2&amp;x=1#f`),
+      `<p><a href="${ORIGIN}/" rel="nofollow">${shown(url)}</a></p>`,
     ]) {
-      assert.equal(findBadge(text, ORIGIN), badge, text)
+      assert.equal(findBadge(html, ORIGIN), badge, html)
     }
   }
   const host = 'idle-agent-hub.llll-ll.com'
-  for (const text of [
+  for (const url of [
     'https://example.com/badge/mint.webp',
     `https://evil-${host}/badge/mint.webp`,
     `https://sub.${host}/badge.svg`,
@@ -158,41 +162,58 @@ test('badge detection accepts exactly the five badge images', () => {
     `${ORIGIN}/style.css`,
     `${ORIGIN}/`,
   ]) {
-    assert.ok(!findBadge(`![w](${text})`, ORIGIN), text)
+    assert.equal(findBadge(shown(url), ORIGIN), null, url)
   }
 })
 
-test('badge detection: only an image that is displayed counts', () => {
+test('badge detection: only an <img> element counts, the first one wins', () => {
   const url = `${ORIGIN}/badge/mint.webp`
-  const image = `![w](${url})`
-  for (const text of [
-    url,
-    `see ${url} for the badge`,
-    `[our badge](${url})`,
-    `<a href="${url}">badge</a>`,
-    `<img src="https://example.com/?src=${url}">`,
-    `\`\`\`markdown\n${image}\n\`\`\``,
-    `~~~\n${image}\n~~~`,
-    `> \`\`\`\n> ${image}\n> \`\`\``,
-    `\`\`\`\n${image}`,
-    `Snippet:\n\n    ${image}\n`,
-    `<!-- ${image} -->`,
-    `<!--\n${image}\n-->`,
-    `<!-- ${image}`,
-    `<pre>${image}</pre>`,
-    `<code><img src="${url}"></code>`,
-    `Write \`${image}\` here.`,
-    `Write \`\`<img src="${url}">\`\` here.`,
+  // The shapes of GitHub's rendering for a badge that is not displayed.
+  for (const html of [
+    `<pre><code>![w](${url})\n</code></pre>`,
+    `<pre><code>&lt;img src="${url}"&gt;\n</code></pre>`,
+    `<p><code>multi ![w](${url}) line</code></p>`,
+    `<p>!<a href="${url}" rel="nofollow">escaped</a></p>`,
+    `<p><a href="${url}" rel="nofollow">${url}</a></p>`,
+    `<img alt="&gt; src=&quot;${url}&quot;" src="https://camo.githubusercontent.com/x" data-canonical-src="https://example.com/b.png">`,
+    `<img title="data-canonical-src=${url}" src="">`,
+    `<picture><source srcset="https://camo.githubusercontent.com/x" data-canonical-src="${url}"></picture>`,
+    // data-canonical-src says what is shown, whatever src is.
+    `<img src="${url}" data-canonical-src="https://example.com/a.png">`,
   ]) {
-    assert.equal(findBadge(text, ORIGIN), null, JSON.stringify(text))
+    assert.equal(findBadge(html, ORIGIN), null, html)
   }
-  for (const text of [
-    `\`\`\`\ncode\n\`\`\`\n${image}`,
-    `<!-- a comment -->\n${image}`,
-    `<p>\n    <img src="${url}">\n</p>`,
-    `${url}\n\n${image}`,
-  ]) {
-    assert.equal(findBadge(text, ORIGIN), 'mint', JSON.stringify(text))
+  assert.equal(findBadge(shown(`${ORIGIN}/badge/navy.webp`) + shown(url), ORIGIN), 'navy')
+})
+
+test('hostile input costs next to nothing', () => {
+  const size = 500_000
+  const fill = (unit: string) => unit.repeat(Math.ceil(size / unit.length))
+  const inputs = [
+    fill('`'),
+    `<pre ${fill('a')}`,
+    fill('<pre '),
+    fill('<img '),
+    `<img ${fill('a="')}`,
+    `<img ${fill(' ')}>`,
+    `<img ${fill(' a')}>`,
+    fill('<!--'),
+    fill('![]('),
+    fill('\n'),
+    fill('- '),
+    `idle-agent-hub\n${fill('<!-- ')}`,
+    `<!--${fill('\n')}idle-agent-hub`,
+    `${fill('<!--\n')}idle-agent-hub`,
+    `idle-agent-hub${fill(' ')}:`,
+  ]
+  for (const input of inputs) {
+    const start = performance.now()
+    findBadge(input, ORIGIN)
+    hasOptOut(input)
+    mentionsSite(input, ORIGIN)
+    sanitizeText(input, 300)
+    const took = performance.now() - start
+    assert.ok(took < 500, `${JSON.stringify(input.slice(0, 40))}: ${took} ms`)
   }
 })
 
@@ -231,6 +252,22 @@ test('sanitizeText removes control, bidi and zero-width characters', () => {
     assert.equal(sanitizeText(`a${String.fromCharCode(code)}b`, 10), 'ab', code.toString(16))
   }
   assert.equal(sanitizeText('  a\n\tb\r\n   c  ', 50), 'a b c')
+})
+
+test('sanitizeText removes every format character and the tag block', () => {
+  for (const code of [0xad, 0x61c, 0x180e, 0x2060, 0x2064, 0xe0000, 0xe0001, 0xe0041, 0xe007f]) {
+    assert.equal(sanitizeText(`a${String.fromCodePoint(code)}b`, 10), 'ab', code.toString(16))
+  }
+  for (const title of [
+    'Fix the README (日本語・中文・한국어)',
+    'إصلاح الخطأ ١٢٣ في الملف',
+    'हिन्दी अनुवाद जोड़ें',
+    'Café naïve: Ångström “quotes” … – — €',
+    'Add ✔️ and 👍🏽 and 🇯🇵 support',
+    'e\u0301 combining marks and 　 ideographic space',
+  ]) {
+    assert.equal(sanitizeText(title, 100), title.replace(/\s+/g, ' '), title)
+  }
 })
 
 test('sanitizeText truncates without splitting a character', () => {

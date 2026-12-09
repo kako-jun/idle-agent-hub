@@ -1,8 +1,9 @@
 const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,100}$/
 
-// C0/C1 controls (after whitespace has become spaces), bidi controls, zero-width characters.
-const INVISIBLE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g
+// C0/C1 controls (after whitespace has become spaces), every format character (bidi controls,
+// zero-width characters, soft hyphen, ..) and the whole "tag" block, also its unassigned code points.
+const INVISIBLE = /[\u0000-\u001F\u007F-\u009F\p{Cf}\u{E0000}-\u{E007F}]/gu
 
 /** Make untrusted text safe to show: one line, no invisible or direction-changing characters. */
 export function sanitizeText(value: string, max: number): string {

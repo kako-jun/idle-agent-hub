@@ -50,20 +50,32 @@ export function badgeSearchQuery(host: string): string {
  * One query for `count` repositories (aliases r0..). Owner and name are always variables
  * ($o0, $n0, ..) and never part of the query text.
  */
-function aliasedQuery(operation: string, count: number, fields: string): string {
+function aliasedQuery(operation: string, count: number, fields: (i: number) => string): string {
   const indexes = Array.from({ length: count }, (_, index) => index)
   const variables = indexes.map((i) => `$o${i}: String!, $n${i}: String!`).join(', ')
   const repositories = indexes
-    .map((i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) {\n${fields}\n  }`)
+    .map((i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) {\n${fields(i)}\n  }`)
     .join('\n')
   return `query ${operation}(${variables}) {\n${repositories}\n}`
 }
 
-export function buildReadmeQuery(count: number): string {
-  const blobs = README_PATHS.map(
-    (path, i) => `    p${i}: object(expression: "HEAD:${path}") { ...B }`,
-  ).join('\n')
-  return `${aliasedQuery('Readmes', count, `    databaseId\n${blobs}`)}
+const blobFields = (paths: readonly string[]) =>
+  [
+    '    databaseId',
+    ...README_PATHS.flatMap((path, i) =>
+      paths.includes(path) ? [`    p${i}: object(expression: "HEAD:${path}") { ...B }`] : [],
+    ),
+  ].join('\n')
+
+/** First step: which README files exist and how large they are, without their text. */
+export function buildReadmeSizeQuery(count: number): string {
+  return `${aliasedQuery('ReadmeSizes', count, () => blobFields(README_PATHS))}
+fragment B on Blob { byteSize isTruncated isBinary }`
+}
+
+/** Second step: the text of the files named for each repository. */
+export function buildReadmeQuery(paths: (readonly string[])[]): string {
+  return `${aliasedQuery('Readmes', paths.length, (i) => blobFields(paths[i]!))}
 fragment B on Blob { byteSize isTruncated isBinary text }`
 }
 
@@ -79,7 +91,7 @@ export function buildOpenIssuesQuery(count: number): string {
         labels(first: 20) { nodes { name } }
       }
     }`
-  return `${aliasedQuery('OpenIssues', count, fields)}
+  return `${aliasedQuery('OpenIssues', count, () => fields)}
 fragment R on Repository { ${REPOSITORY_FIELDS} }`
 }
 

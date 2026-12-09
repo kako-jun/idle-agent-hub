@@ -4,74 +4,47 @@ import { BADGES, type Badge } from './mascots.ts'
 import { iso, isOwner, isPositiveInt, isRepoName, sanitizeText } from './text.ts'
 
 const OPT_OUT = /^[ \t>*-]*(?:<!--\s*)?idle-agent-hub\s*:\s*no(?![a-z0-9])/im
+// Cheap way out for the usual text, which does not mention us at all.
+const OPT_OUT_NAME = /idle-agent-hub/i
 const MAINTAINER_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
 
 export function hasOptOut(markdown: string): boolean {
+  if (!OPT_OUT_NAME.test(markdown)) return false
   // A byte order mark would otherwise hide a marker on the first line.
-  return OPT_OUT.test(markdown.replace(/^\uFEFF/, ''))
+  return OPT_OUT.test(markdown.replace(/^﻿/, ''))
 }
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/**
- * The parts of a README that are displayed: without code blocks, comments and code spans. A badge
- * shown as an example, or commented out, is not a badge.
- */
-function displayedText(markdown: string): string {
-  const kept: string[] = []
-  let fence: string | null = null
-  let indented = false
-  let blank = true
-  for (const line of markdown.replace(/^﻿/, '').split(/\r?\n/)) {
-    const mark = /^[ \t>]*(`{3,}|~{3,})/.exec(line)?.[1]
-    if (fence) {
-      if (mark?.startsWith(fence)) fence = null
-      continue
-    }
-    if (mark) {
-      fence = mark
-      continue
-    }
-    indented = /^(?: {4}|\t)/.test(line) && (blank || indented)
-    blank = line.trim() === ''
-    if (!indented) kept.push(line)
-  }
-  return kept
-    .join('\n')
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
-    .replace(/<(pre|code)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
-    .replace(/(`+)(?:(?!\1)[^\n])+\1/g, ' ')
+/** Could this README source show an image of ours? Only then is its rendering asked for. */
+export function mentionsSite(source: string, siteOrigin: string): boolean {
+  return source.toLowerCase().includes(new URL(siteOrigin).host.toLowerCase())
 }
 
-/** What must come right before the address for it to be used as an image. */
-const IMAGE_BEFORE = new RegExp(
-  [
-    String.raw`!\[[^\]\n]*\]\([ \t]*<?`, // ![alt](
-    String.raw`\ssrc(?:set)?[ \t]*=[ \t]*["']?`, // <img src=
-    String.raw`\.\.[ \t]+(?:\|[^|\n]*\|[ \t]+)?image::[ \t]+`, // reStructuredText
-    String.raw`(?:^|\n)[ \t]{0,3}\[[^\]\n]+\]:[ \t]*<?`, // [name]: (a reference definition)
-  ]
-    .map((form) => `(?:${form})$`)
-    .join('|'),
-  'i',
-)
+// Both patterns are linear: a tag cannot contain "<", and GitHub escapes "<", ">" and quotes in
+// attribute values and text.
+const IMAGE_TAG = /<img\s[^<>]*>/gi
+const ATTRIBUTE = /\s([a-z-]+)="([^"]*)"/gi
+const BADGE_PATH = /\/badge[./]/i
 
 /**
- * The first of BADGES (on our own host) shown as an image. Requiring image syntax right before the
- * address also keeps out other hosts and our address inside another URL.
+ * The first of BADGES (on our own host) shown as an image in the README **as rendered by GitHub**.
+ * GitHub shows external images through its proxy and keeps the real address in data-canonical-src;
+ * code, comments, links and unused definitions do not become <img> elements.
  */
-export function findBadge(markdown: string, siteOrigin: string): Badge | null {
-  const host = escapeRegExp(new URL(siteOrigin).host)
-  const paths = BADGES.map(({ path }) => escapeRegExp(path)).join('|')
-  const address = new RegExp(`(?:(?:https?:)?//)?${host}(${paths})(?=$|[\\s"'()<>\\]?#])`, 'gi')
-  // Cheap way out for the usual README, which does not mention us at all.
-  if (!address.test(markdown)) return null
-  address.lastIndex = 0
-  const text = displayedText(markdown)
-  for (const match of text.matchAll(address)) {
-    if (!IMAGE_BEFORE.test(text.slice(Math.max(0, match.index - 300), match.index))) continue
-    const found = match[1]?.toLowerCase()
-    return BADGES.find(({ path }) => path === found)?.badge ?? null
+export function findBadge(html: string, siteOrigin: string): Badge | null {
+  const host = new URL(siteOrigin).host.toLowerCase()
+  const addresses = new Map(BADGES.map(({ badge, path }) => [host + path, badge]))
+  for (const [tag] of html.matchAll(IMAGE_TAG)) {
+    // Cheap way out for other images.
+    if (!BADGE_PATH.test(tag)) continue
+    let src = ''
+    let canonical: string | null = null
+    for (const [, name, value] of tag.matchAll(ATTRIBUTE)) {
+      if (name!.toLowerCase() === 'src') src = value!
+      if (name!.toLowerCase() === 'data-canonical-src') canonical = value!
+    }
+    const address = /^https?:\/\/([^?#]*)/i.exec(canonical ?? src)?.[1]?.toLowerCase()
+    const badge = address === undefined ? undefined : addresses.get(address)
+    if (badge) return badge
   }
   return null
 }
@@ -162,7 +135,6 @@ export type Repository = RepoRow & {
   isPrivate: boolean
   isArchived: boolean
   isDisabled: boolean
-  isFork: boolean
 }
 
 // Anything else only means that no activity graph is shown.
@@ -195,10 +167,10 @@ export function evaluateRepository(value: unknown): Repository | null {
     stars,
     primary_language: language ? sanitizeText(language.name as string, 40) || null : null,
     owner_type: ownerType(value.owner.__typename),
+    is_fork: isFork,
     isPrivate,
     isArchived,
     isDisabled,
-    isFork,
   }
 }
 
@@ -290,8 +262,8 @@ function readIssue(
 }
 
 export function repoRow(repository: Repository): RepoRow {
-  const { id, owner, name, stars, primary_language, owner_type } = repository
-  return { id, owner, name, stars, primary_language, owner_type }
+  const { id, owner, name, stars, primary_language, owner_type, is_fork } = repository
+  return { id, owner, name, stars, primary_language, owner_type, is_fork }
 }
 
 /**
@@ -358,7 +330,7 @@ export function evaluateBadgeIssue(
   const { task, authorType, authorAssociation } = read.issue
   const reject = (reason: string): BadgeEvaluation => ({ reject: reason, issueId: task.id })
   // A fork's README was copied from its parent: its badge is not the fork owner's wish.
-  if (repository.isFork) return reject('fork')
+  if (repository.is_fork) return reject('fork')
   const { assignees } = node as Record<string, unknown>
   if (!isObject(assignees) || assignees.totalCount !== 0) return reject('assigned')
   if (authorType !== 'User') return reject('bot_author')

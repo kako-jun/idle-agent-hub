@@ -74,7 +74,7 @@ export async function runGraphCollector(
   }
 
   if (updates.length > 0) await store.saveGraphs(db, updates, stamp)
-  if (backoff) await store.setState(db, { graph_backoff_until: backoff })
+  if (backoff) await store.setState(db, { graph_backoff_until: backoff }).run()
   return summary
 }
 

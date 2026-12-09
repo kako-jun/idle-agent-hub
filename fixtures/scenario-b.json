@@ -4287,6 +4287,17 @@
       ]
     }
   },
+  "rendered": {
+    "example-user/badge": ["https://idle-agent-hub.llll-ll.com/badge.svg"],
+    "example-user/sample-mint": ["https://idle-agent-hub.llll-ll.com/badge/mint.webp"],
+    "example-user/sample-silver": ["https://idle-agent-hub.llll-ll.com/badge/silver.webp"],
+    "example-user/sample-navy": ["https://idle-agent-hub.llll-ll.com/badge/navy.webp"],
+    "example-user/sample-orange": ["https://idle-agent-hub.llll-ll.com/badge/orange.webp"],
+    "example-user/open-house": ["https://idle-agent-hub.llll-ll.com/badge/mint.webp"],
+    "example-user/shut": ["https://idle-agent-hub.llll-ll.com/badge/orange.webp"],
+    "example-user/prolific": ["https://idle-agent-hub.llll-ll.com/badge/silver.webp"],
+    "example-user/forked": ["https://idle-agent-hub.llll-ll.com/badge/mint.webp"]
+  },
   "badgeRepos": [
     {
       "databaseId": 3000,

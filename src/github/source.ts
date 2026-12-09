@@ -12,10 +12,16 @@ export type RepoPage = Omit<SearchPage, 'issueCount'>
 
 export type ReadmeRequest = { id: number; owner: string; name: string }
 
+export type ReadmeFile = { path: string; text: string }
+
+/** The README that GitHub displays on the repository page, as HTML. */
+export type RenderedReadme =
+  { kind: 'found'; path: string; html: string } | { kind: 'missing' } | { kind: 'too_large' }
+
 export type ReadmeResult = { repoId: number } & (
-  | { kind: 'found'; texts: string[] } // all candidate blobs found (text, not truncated)
+  | { kind: 'found'; files: ReadmeFile[] } // all candidate files found (text, not truncated)
   | { kind: 'missing' } // none of the paths exist
-  | { kind: 'too_large' } // any candidate truncated, binary or over README_MAX_BYTES
+  | { kind: 'too_large' } // a candidate truncated or binary, or all together over README_MAX_BYTES
   | { kind: 'gone' } // repository no longer resolvable
   | { kind: 'error' } // GitHub reported an error for this repository only
 )
@@ -42,9 +48,10 @@ export interface GraphSource {
 
 /** Every method throws SourceError. */
 export interface GitHubSource {
-  searchPage(after: string | null): Promise<SearchPage>
+  searchPage(after: string | null, first?: number): Promise<SearchPage>
   repoSearchPage(host: string, after: string | null): Promise<RepoPage>
   readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]>
+  renderedReadme(owner: string, name: string): Promise<RenderedReadme>
   openIssues(repos: ReadmeRequest[]): Promise<IssuesResult[]>
 }
 

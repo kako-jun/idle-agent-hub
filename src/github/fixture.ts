@@ -1,6 +1,6 @@
 import scenarioA from '../../fixtures/scenario-a.json' with { type: 'json' }
 import scenarioB from '../../fixtures/scenario-b.json' with { type: 'json' }
-import { BADGE_ISSUE_PAGE, PAGE_SIZE, REPO_PAGE_SIZE } from '../config.ts'
+import { BADGE_ISSUE_PAGE, PAGE_SIZE, README_PATHS, REPO_PAGE_SIZE } from '../config.ts'
 import type {
   GitHubSource,
   GraphSource,
@@ -8,6 +8,7 @@ import type {
   IssuesResult,
   ReadmeRequest,
   ReadmeResult,
+  RenderedReadme,
   RepoPage,
   SearchPage,
 } from './source.ts'
@@ -20,6 +21,8 @@ type Fixture = {
   /** Open issues per owner/name, newest first, as the scan would get them. */
   issues: Record<string, { repository: Repository; nodes: unknown[] }>
   readmes: Record<string, FixtureReadme>
+  /** Per owner/name: the images that GitHub's rendering of README.md would display. */
+  rendered: Record<string, string[]>
   /** Levels per graph key (user login, or owner/name); a key without data has none. */
   graphs: Record<string, string>
 }
@@ -60,9 +63,15 @@ export class FixtureSource implements GitHubSource, GraphSource {
     return this.#fixture.graphs[`${owner}/${name}`] ?? null
   }
 
-  async searchPage(after: string | null): Promise<SearchPage> {
+  async searchPage(after: string | null, first = PAGE_SIZE): Promise<SearchPage> {
     const { nodes } = this.#fixture
-    return { issueCount: nodes.length, ...paginate(nodes, after, PAGE_SIZE) }
+    return { issueCount: nodes.length, ...paginate(nodes, after, first) }
+  }
+
+  async renderedReadme(owner: string, name: string): Promise<RenderedReadme> {
+    const images = this.#fixture.rendered[`${owner}/${name}`] ?? []
+    const html = images.map((src) => `<img src="x" data-canonical-src="${src}">`).join('')
+    return { kind: 'found', path: 'README.md', html }
   }
 
   async repoSearchPage(_host: string, after: string | null): Promise<RepoPage> {
@@ -94,7 +103,11 @@ export class FixtureSource implements GitHubSource, GraphSource {
       const readme = this.#fixture.readmes[`${repo.owner}/${repo.name}`] ?? 'missing'
       return typeof readme === 'string'
         ? { repoId: repo.id, kind: readme }
-        : { repoId: repo.id, kind: 'found', texts: readme.found }
+        : {
+            repoId: repo.id,
+            kind: 'found',
+            files: readme.found.map((text, i) => ({ path: README_PATHS[i]!, text })),
+          }
     })
   }
 }

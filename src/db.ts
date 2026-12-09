@@ -30,6 +30,7 @@ export type RepoRow = {
   stars: number
   primary_language: string | null
   owner_type: OwnerType | null
+  is_fork: boolean
 }
 
 export type OwnerType = 'User' | 'Organization'
@@ -124,9 +125,9 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
            SELECT t.*, r.owner, r.name, r.stars, r.primary_language, g.key AS graph_key,
                   COALESCE(t.label_verified_at >= ?, 0) AS by_label,
                   COALESCE(t.badge_verified_at >= ?, 0)
-                    AND r.readme_state = 'ok' AND r.badge IS NOT NULL
+                    AND r.readme_state = 'ok' AND r.badge IS NOT NULL AND r.is_fork = 0
                     AND COALESCE(r.readme_checked_at >= ?, 0) AS by_badge,
-                  CASE WHEN r.readme_state = 'ok' AND r.readme_checked_at >= ?
+                  CASE WHEN r.readme_state = 'ok' AND r.is_fork = 0 AND r.readme_checked_at >= ?
                        THEN r.badge END AS badge
            FROM tasks t JOIN repos r ON r.id = t.repo_id
            LEFT JOIN graphs g ON g.key = ${GRAPH_KEY}
@@ -151,7 +152,9 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
 }
 
 export async function listBlocklist(db: Db): Promise<BlockEntry[]> {
-  const { results } = await db.prepare('SELECT kind, value FROM blocklist').all<BlockEntry>()
+  const { results } = await db
+    .prepare('SELECT kind, lower(value) AS value FROM blocklist')
+    .all<BlockEntry>()
   return results
 }
 
@@ -197,16 +200,17 @@ export function upsertRepos(
     db
       .prepare(
         `INSERT INTO repos (id, owner, name, owner_lc, name_lc, stars, primary_language,
-                            owner_type, added_at, discovered_at)
+                            owner_type, is_fork, added_at, discovered_at)
          SELECT value->>'id', value->>'owner', value->>'name', lower(value->>'owner'),
                 lower(value->>'name'), value->>'stars', value->>'primary_language',
-                value->>'owner_type', ?, ?
+                value->>'owner_type', value->>'is_fork', ?, ?
          FROM json_each(?) WHERE true
          ON CONFLICT (id) DO UPDATE SET
            owner = excluded.owner, name = excluded.name,
            owner_lc = excluded.owner_lc, name_lc = excluded.name_lc,
            stars = excluded.stars, primary_language = excluded.primary_language,
            owner_type = COALESCE(excluded.owner_type, repos.owner_type),
+           is_fork = excluded.is_fork,
            discovered_at = COALESCE(excluded.discovered_at, repos.discovered_at)`,
       )
       .bind(now, discovered ? now : null, json),
@@ -322,39 +326,51 @@ export function unlistUnseen(db: Db, sweep: number): DbStatement[] {
   return unlist(db, 'label', 'label_sweep < ?', sweep)
 }
 
-export async function reposNeedingReadme(
+export type QueuedRepo = { id: number; owner: string; name: string; is_fork: number }
+
+// The two queues: a turn is recorded in the statement that picks the repositories, before any work
+// on them. A run that fails or is killed therefore cannot keep the head of a queue for itself.
+
+export async function claimReadmeRepos(
   db: Db,
-  checkedBefore: string,
+  triedBefore: string,
+  now: string,
   limit: number,
-): Promise<{ id: number; owner: string; name: string }[]> {
+): Promise<QueuedRepo[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, owner, name FROM repos
-       WHERE readme_checked_at IS NULL OR readme_checked_at <= ?
-       ORDER BY COALESCE(readme_checked_at, added_at), readme_checked_at IS NOT NULL,
-                readme_prev_at, id
-       LIMIT ?`,
+      `UPDATE repos SET readme_prev_at = readme_tried_at, readme_tried_at = ?
+       WHERE id IN (
+         SELECT id FROM repos WHERE readme_tried_at IS NULL OR readme_tried_at <= ?
+         ORDER BY COALESCE(readme_tried_at, added_at), readme_tried_at IS NOT NULL,
+                  readme_prev_at, id
+         LIMIT ?)
+       RETURNING id, owner, name, is_fork`,
     )
-    .bind(checkedBefore, limit)
-    .all<{ id: number; owner: string; name: string }>()
+    .bind(now, triedBefore, limit)
+    .all<QueuedRepo>()
   return results
 }
 
-export async function reposNeedingIssueScan(
+export async function claimIssueScanRepos(
   db: Db,
   readmeSince: string,
+  now: string,
   limit: number,
-): Promise<{ id: number; owner: string; name: string }[]> {
+): Promise<QueuedRepo[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, owner, name FROM repos
-       WHERE readme_state = 'ok' AND badge IS NOT NULL AND readme_checked_at >= ?
-       ORDER BY COALESCE(issues_checked_at, added_at), issues_checked_at IS NOT NULL,
-                issues_prev_at, id
-       LIMIT ?`,
+      `UPDATE repos SET issues_prev_at = issues_checked_at, issues_checked_at = ?
+       WHERE id IN (
+         SELECT id FROM repos
+         WHERE readme_state = 'ok' AND badge IS NOT NULL AND is_fork = 0 AND readme_checked_at >= ?
+         ORDER BY COALESCE(issues_checked_at, added_at), issues_checked_at IS NOT NULL,
+                  issues_prev_at, id
+         LIMIT ?)
+       RETURNING id, owner, name, is_fork`,
     )
-    .bind(readmeSince, limit)
-    .all<{ id: number; owner: string; name: string }>()
+    .bind(now, readmeSince, limit)
+    .all<QueuedRepo>()
   return results
 }
 
@@ -363,22 +379,13 @@ export type ReadmeUpdate = { id: number; state: ReadmeState; badge: Badge | null
 export function setReadmeStates(db: Db, updates: ReadmeUpdate[], now: string): DbStatement {
   return db
     .prepare(
-      `UPDATE repos SET readme_state = u.state, badge = u.badge,
-         readme_prev_at = readme_checked_at, readme_checked_at = ?
+      `UPDATE repos SET readme_state = u.state,
+         badge = CASE WHEN repos.is_fork = 0 THEN u.badge END, readme_checked_at = ?
        FROM (SELECT value->>'id' AS id, value->>'state' AS state, value->>'badge' AS badge
              FROM json_each(?)) AS u
        WHERE repos.id = u.id`,
     )
     .bind(now, JSON.stringify(updates))
-}
-
-export function setIssuesChecked(db: Db, repoIds: number[], now: string): DbStatement {
-  return db
-    .prepare(
-      `UPDATE repos SET issues_prev_at = issues_checked_at, issues_checked_at = ?
-       WHERE id IN (SELECT value FROM json_each(?))`,
-    )
-    .bind(now, JSON.stringify(repoIds))
 }
 
 /** Delete repositories and their tasks. The first statement's changes are the tasks removed. */
@@ -424,29 +431,20 @@ export async function purge(db: Db, now: Date): Promise<number> {
 
 export async function getState(db: Db): Promise<Map<string, string>> {
   const { results } = await db
-    .prepare('SELECT key, value FROM collector_state')
+    .prepare(`SELECT key, value FROM collector_state WHERE value <> ''`)
     .all<{ key: string; value: string }>()
   return new Map(results.map((row) => [row.key, row.value]))
 }
 
-/** Set the given keys; null deletes a key. Two statements however many keys there are. */
-export async function setState(db: Db, values: Record<string, string | null>): Promise<void> {
-  const json = JSON.stringify(values)
-  await db.batch([
-    db
-      .prepare(
-        `DELETE FROM collector_state
-         WHERE key IN (SELECT key FROM json_each(?) WHERE type = 'null')`,
-      )
-      .bind(json),
-    db
-      .prepare(
-        `INSERT INTO collector_state (key, value)
-         SELECT key, value FROM json_each(?) WHERE type <> 'null'
-         ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
-      )
-      .bind(json),
-  ])
+/** Set the given keys; null unsets a key. One statement however many keys there are. */
+export function setState(db: Db, values: Record<string, string | null>): DbStatement {
+  return db
+    .prepare(
+      `INSERT INTO collector_state (key, value)
+       SELECT key, COALESCE(value, '') FROM json_each(?) WHERE true
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    )
+    .bind(JSON.stringify(values))
 }
 
 /** The row stays 'error' / 'unfinished' if the run is killed before finishRun. */
@@ -535,14 +533,23 @@ export async function saveGraphs(db: Db, updates: GraphUpdate[], now: string): P
     .run()
 }
 
-/** Levels of a wanted graph fetched since `since`, or null. */
+/**
+ * Levels of a wanted graph fetched since `since`, or null. Public requests come here, so only the
+ * repositories behind this key are looked up, through the (owner_lc, name_lc) index.
+ */
 export async function visibleGraph(db: Db, key: string, since: string): Promise<string | null> {
+  const [owner = '', name] = key.split('/')
+  const repository =
+    name === undefined
+      ? `r.owner_lc = ? AND r.owner_type = 'User'`
+      : `r.owner_lc = ? AND r.name_lc = ? AND r.owner_type = 'Organization'`
   const row = await db
     .prepare(
       `SELECT levels FROM graphs WHERE key = ? AND levels IS NOT NULL AND fetched_at >= ?
-         AND key IN (${WANTED_GRAPHS})`,
+         AND EXISTS (SELECT 1 FROM repos r CROSS JOIN tasks t ON t.repo_id = r.id
+                     WHERE ${repository} AND NOT ${BLOCKED})`,
     )
-    .bind(key, since)
+    .bind(key, since, owner, ...(name === undefined ? [] : [name]))
     .first<{ levels: string }>()
   return row?.levels ?? null
 }

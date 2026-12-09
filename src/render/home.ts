@@ -1,7 +1,7 @@
 import { html } from 'hono/html'
 import { BADGE_ISSUE_PAGE, LABEL, VISIBLE_LIMIT } from '../config.ts'
 import type { RunStatus, VisibleTask } from '../db.ts'
-import { buildInstruction, publicTemplate } from '../instruction.ts'
+import { publicTemplate } from '../instruction.ts'
 import { MASCOTS, mascotPath, type Mascot } from '../mascots.ts'
 import { issueUrl } from '../text.ts'
 import { layout, type Html } from './layout.ts'
@@ -50,9 +50,9 @@ function activity(task: VisibleTask): Html | '' {
   </div>`
 }
 
-function taskItem(task: VisibleTask, siteOrigin: string, now: Date): Html {
+function taskItem(task: VisibleTask, now: Date): Html {
   const reference = `${task.owner}/${task.name}#${task.number}`
-  const id = `ins-${task.id}`
+  const url = issueUrl(task.owner, task.name, task.number)
   const labels = JSON.parse(task.labels_json) as string[]
   const facts = [
     `${task.owner}/${task.name} #${task.number}`,
@@ -85,21 +85,17 @@ function taskItem(task: VisibleTask, siteOrigin: string, now: Date): Html {
       ${task.badge ? html`<span class="pill welcome">welcomes agents</span>` : ''}
     </div>
     <p class="facts">${facts.join(' · ')}</p>
+    <p class="issue-url nojs">${url}</p>
     ${activity(task)}
     <p class="actions">
-      <button type="button" class="primary" data-copy="${id}" data-task="${reference}" hidden>
+      <button type="button" class="primary" data-url="${url}" data-task="${reference}" hidden>
         Copy instruction
       </button>
-      <a
-        class="button"
-        href="${issueUrl(task.owner, task.name, task.number)}"
-        rel="noopener noreferrer nofollow ugc"
-        >Open issue</a
-      >
+      <a class="button" href="${url}" rel="noopener noreferrer nofollow ugc">Open issue</a>
     </p>
-    <details>
+    <details hidden>
       <summary>Show instruction</summary>
-      <pre id="${id}">${buildInstruction(task.owner, task.name, task.number, siteOrigin)}</pre>
+      <pre></pre>
     </details>
   </li>`
 }
@@ -172,6 +168,10 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
 
         <section>
           <p id="copy-status" role="status" aria-live="polite"></p>
+          <p class="nojs">
+            Without JavaScript there are no copy buttons: copy the text under "The instruction every
+            button copies" and put the task's issue address in place of {ISSUE_URL}.
+          </p>
           <div class="list">
             <div class="list-head">
               <h2>Tasks (${count})</h2>
@@ -181,7 +181,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
               tasks.length === 0
                 ? html`<p class="empty">No tasks yet. Maintainers: see 'List your issue' below.</p>`
                 : html`<ul class="tasks">
-                    ${tasks.map((task) => taskItem(task, siteOrigin, now))}
+                    ${tasks.map((task) => taskItem(task, now))}
                   </ul>`
             }
           </div>
@@ -189,7 +189,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
 
         <section>
           <h2>The instruction every button copies</h2>
-          <pre>${publicTemplate(siteOrigin)}</pre>
+          <pre id="instruction-template">${publicTemplate(siteOrigin)}</pre>
         </section>
 
         <section>
