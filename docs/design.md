@@ -772,7 +772,7 @@ Capacity: 576 users and 432 repositories a day.
 
 | Route                           | Response                       | Cache                  |
 | ------------------------------- | ------------------------------ | ---------------------- |
-| `GET /`                         | HTML, the whole site (below)   | `public, max-age=60`   |
+| `GET /`                         | HTML, the task list (below)    | `public, max-age=60`   |
 | `GET /api/tasks.json`           | JSON (below)                   | `public, max-age=60`   |
 | `GET /graph/<key>.svg`          | SVG of an activity graph (6.7) | `public, max-age=3600` |
 | `GET /badge.svg`                | static asset                   | asset default          |
@@ -780,9 +780,12 @@ Capacity: 576 users and 432 repositories a day.
 | `GET /badge/<mascot>.webp`      | static assets (4 mascots)      | asset default          |
 | `GET /style.css`, `GET /app.js` | static assets                  | asset default          |
 | `GET /robots.txt`               | static: allow all              |                        |
+| any other page path             | 404 HTML page (below)          | `no-store`             |
 | anything else                   | 404 plain text                 | `no-store`             |
 
 There are no POST routes and no forms. The scheduled handler is not reachable over HTTP in production (`/cdn-cgi/local/scheduled` exists only in `wrangler dev`).
+
+A "page path" is an unknown path asked for with `GET` or `HEAD` that is not under `/api/` or `/graph/` and whose last segment has no dot or ends in `.html` or `.htm`, in any letter case (any other dot means a file, such as a missing asset). Its page says `Page not found`, links to `/`, uses `/style.css` and the HTML headers of 9.1, and loads no script.
 
 ### 7.1 `/api/tasks.json`
 
@@ -1114,7 +1117,7 @@ The fixture blocklist entry is inserted by `npm run db:seed:local` (`wrangler d1
 | `test/collector.test.ts`      | scenario a → exact visible set with how each is listed; every row of the precedence table (4); scenario b → removals; badge removal keeps labelled tasks; each source failing or truncated leaves the other's listings; queues rotate; D1 statement count; incomplete sweeps, repo cap, backoff, stale and purge times, README `gone`/`too_large`/`error`, missing `GITHUB_TOKEN`; progress after a killed run; pages and repositories that keep failing; a search result that cannot be read; forks; rendering failures |
 | `test/graphql-source.test.ts` | with a fake `fetch`: owner/name are variables, sizes before texts, the rendered README, the repository search phrase is quoted; `Authorization` header present; non-2xx / `errors` / bad JSON → `SourceError`; an error under one repository alias fails only that repository, and one under a search result drops only that result, while a rate limit or an error without such a path fails the request; `retryAfter`; error messages never contain the token                                                          |
 | `test/graphs.test.ts`         | which graph each owner type gets; only wanted keys, deletion after unlisting and blocklisting; daily refresh, retry, batches, backoff; a failing source leaves tasks and old graphs; parsing of both GitHub answers (202, 404, rate limit); the SVG route; no graph without data; contrast of the palette                                                                                                                                                                                                                |
-| `test/app.test.ts`            | via `app.request()` with env `{ DB: adapter, SITE_ORIGIN, … }`: `/` 200, contains tagline, CSP header without `unsafe-inline`, escaped hostile title, no raw `<img src=x`, empty-state text when no tasks, instruction template printed once, the four mascots with `alt` text and snippets, the mascot per task and `repo_mascot`; `/api/tasks.json` shape and that each `instruction` contains its own URL only; unknown path 404                                                                                      |
+| `test/app.test.ts`            | via `app.request()` with env `{ DB: adapter, SITE_ORIGIN, … }`: `/` 200, contains tagline, CSP header without `unsafe-inline`, escaped hostile title, no raw `<img src=x`, empty-state text when no tasks, instruction template printed once, the four mascots with `alt` text and snippets, the mascot per task and `repo_mascot`; `/api/tasks.json` shape and that each `instruction` contains its own URL only; unknown page path 404 HTML, other unknown requests 404 plain text                                     |
 
 Manual verification before calling the prototype done (project rule: completion is checked in a real browser): run 10.2, open the page at desktop width and at 360 px width, check computed styles for the `hidden` buttons with JS disabled and enabled, copy an instruction, paste it, and confirm it is exactly the template with the right URL.
 
@@ -1193,7 +1196,7 @@ public/hero/hero-480.webp  public/hero/hero-760.webp  public/hero/hero-1520.webp
 src/index.ts  src/config.ts  src/db.ts  src/text.ts  src/markers.ts  src/instruction.ts
 src/collector.ts  src/security.ts  src/mascots.ts  src/graphs.ts
 src/github/source.ts  src/github/queries.ts  src/github/graphql.ts  src/github/fixture.ts
-src/render/layout.ts  src/render/home.ts
+src/render/layout.ts  src/render/home.ts  src/render/not-found.ts
 test/helpers/sqlite-d1.ts
 test/db.test.ts  test/markers.test.ts  test/instruction.test.ts  test/graphql-source.test.ts
 test/collector.test.ts  test/app.test.ts  test/graphs.test.ts

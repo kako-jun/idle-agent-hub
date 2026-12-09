@@ -3,7 +3,8 @@ import type { HtmlEscapedString } from 'hono/utils/html'
 
 export type Html = HtmlEscapedString | Promise<HtmlEscapedString>
 
-export function layout(title: string, body: Html): Html {
+/** `script` loads app.js, which only works on a page that has the task list. */
+export function layout(title: string, body: Html, { script = true } = {}): Html {
   return html`<!doctype html>
     <html lang="en">
       <head>
@@ -12,7 +13,7 @@ export function layout(title: string, body: Html): Html {
         <meta name="color-scheme" content="dark" />
         <title>${title}</title>
         <link rel="stylesheet" href="/style.css" />
-        <script src="/app.js" defer></script>
+        ${script ? html`<script src="/app.js" defer></script>` : ''}
       </head>
       <body>
         ${body}
