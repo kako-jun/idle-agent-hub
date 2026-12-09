@@ -26,6 +26,7 @@ import {
   evaluateRepository,
   findBadge,
   hasOptOut,
+  repoRow,
 } from './markers.ts'
 import { iso, isoBefore } from './text.ts'
 
@@ -231,8 +232,7 @@ async function discoveryStage(context: Context, blocklist: BlockEntry[]): Promis
         (entry.kind === 'repo' && entry.value === full),
     )
     if (blocked) continue
-    const { id, name, stars, primary_language } = found
-    repos.set(id, { id, owner: found.owner, name, stars, primary_language })
+    repos.set(found.id, repoRow(found))
   }
   if (repos.size > 0) {
     await db.batch(store.upsertRepos(db, [...repos.values()], iso(now), true))
@@ -323,8 +323,7 @@ async function issueStage(context: Context, blocklist: BlockEntry[]): Promise<vo
     // An answer that cannot be understood changes nothing.
     if (!repository || repository.id !== result.repoId) continue
     scanned.push(repository.id)
-    const { id, owner, name, stars, primary_language } = repository
-    rows.set(id, { id, owner, name, stars, primary_language })
+    rows.set(repository.id, repoRow(repository))
     let accepted = 0
     for (const node of result.issues) {
       const evaluation = evaluateBadgeIssue(node, repository, blocklist)

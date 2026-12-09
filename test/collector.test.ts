@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { runCollector } from '../src/collector.ts'
+import type { GraphSource } from '../src/github/source.ts'
+import { runGraphCollector } from '../src/graphs.ts'
 import { listVisibleTasks, type Db, type DbStatement } from '../src/db.ts'
 import { FixtureSource } from '../src/github/fixture.ts'
 import { SourceError } from '../src/github/source.ts'
@@ -876,6 +878,15 @@ test('cap: 20 per repository for both sources together, labelled first', async (
   )
 })
 
+const limitedGraphs: GraphSource = {
+  userGraphs: async () => ({
+    levels: {},
+    rateRemaining: 1,
+    rateResetAt: '2000-01-01T00:00:00Z',
+  }),
+  repoGraph: async () => null,
+}
+
 test('a run stays within 50 D1 statements with every stage busy', async () => {
   const inner = createTestDb()
   let statements = 0
@@ -905,6 +916,10 @@ test('a run stays within 50 D1 statements with every stage busy', async () => {
   for (let i = 0; i < 3; i++) {
     statements = 0
     await runCollector(db, source, at(i * 10 * MINUTE), { ...BADGE, readmeTtlMinutes: 0 })
+    // The graph stage shares the invocation: give it work and a failure to record.
+    inner.raw.exec(`UPDATE repos SET owner_type = 'Organization'`)
+    inner.raw.exec(`UPDATE repos SET owner_type = 'User' WHERE id % 2 = 0`)
+    await runGraphCollector(db, limitedGraphs, at(i * 10 * MINUTE))
     assert.ok(statements < 50, `${statements} statements`)
   }
 })

@@ -1,5 +1,6 @@
 import {
   BADGE_STALE_AFTER_MS,
+  GRAPH_MAX_AGE_MS,
   MAX_TASKS_PER_REPO,
   PURGE_AFTER_MS,
   README_MAX_AGE_MS,
@@ -28,7 +29,10 @@ export type RepoRow = {
   name: string
   stars: number
   primary_language: string | null
+  owner_type: OwnerType | null
 }
+
+export type OwnerType = 'User' | 'Organization'
 
 export type MarkerBasis = 'labeled_by_other' | 'labeled_by_maintainer_author'
 
@@ -62,6 +66,8 @@ export type VisibleTask = BadgeTaskRow & {
   stars: number
   primary_language: string | null
   badge: Badge | null
+  /** Key of the activity graph to show; null when there is no data to show. */
+  graph_key: string | null
 }
 
 export type BlockEntry = { kind: 'owner' | 'repo' | 'issue'; value: string }
@@ -80,16 +86,32 @@ export type RunRecord = {
   detail: string
 }
 
+/** True when the task `t` of repository `r` is on the operator blocklist. */
+const BLOCKED = `EXISTS (SELECT 1 FROM blocklist b WHERE
+  (b.kind='owner' AND b.value=r.owner_lc) OR
+  (b.kind='repo'  AND b.value=r.owner_lc||'/'||r.name_lc) OR
+  (b.kind='issue' AND b.value=r.owner_lc||'/'||r.name_lc||'#'||t.number))`
+
+/** Which graph a repository `r` shows: the user's, or the organisation repository's own. */
+const GRAPH_KEY = `CASE r.owner_type WHEN 'User' THEN r.owner_lc
+  WHEN 'Organization' THEN r.owner_lc||'/'||r.name_lc END`
+
+/** The graphs worth keeping: those of listed, unblocked tasks. */
+const WANTED_GRAPHS = `SELECT DISTINCT ${GRAPH_KEY} AS key
+  FROM tasks t JOIN repos r ON r.id = t.repo_id
+  WHERE r.owner_type IS NOT NULL AND NOT ${BLOCKED}`
+
 /**
  * The only query the public page and the JSON use. Fail closed: anything doubtful is hidden. A
  * labelled task does not wait for the README, a badge listing does (docs/design.md 4 and 5).
  */
 export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]> {
+  const graphSince = isoBefore(now, GRAPH_MAX_AGE_MS)
   const readmeSince = isoBefore(now, README_MAX_AGE_MS)
   const { results } = await db
     .prepare(
       `SELECT id, repo_id, number, title, labels_json, comment_count, issue_created_at,
-              issue_updated_at, owner, name, stars, primary_language, badge,
+              issue_updated_at, owner, name, stars, primary_language, badge, graph_key,
               CASE WHEN by_label THEN 'label' ELSE 'badge' END AS listed_by,
               CASE WHEN by_label THEN marked_at END AS marked_at
        FROM (
@@ -99,7 +121,7 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
                            CASE WHEN v.by_label THEN v.issue_created_at END,
                            v.issue_created_at DESC, v.id) AS repo_rank
          FROM (
-           SELECT t.*, r.owner, r.name, r.stars, r.primary_language,
+           SELECT t.*, r.owner, r.name, r.stars, r.primary_language, g.key AS graph_key,
                   COALESCE(t.label_verified_at >= ?, 0) AS by_label,
                   COALESCE(t.badge_verified_at >= ?, 0)
                     AND r.readme_state = 'ok' AND r.badge IS NOT NULL
@@ -107,10 +129,9 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
                   CASE WHEN r.readme_state = 'ok' AND r.readme_checked_at >= ?
                        THEN r.badge END AS badge
            FROM tasks t JOIN repos r ON r.id = t.repo_id
-           WHERE NOT EXISTS (SELECT 1 FROM blocklist b WHERE
-                   (b.kind='owner' AND b.value=r.owner_lc) OR
-                   (b.kind='repo'  AND b.value=r.owner_lc||'/'||r.name_lc) OR
-                   (b.kind='issue' AND b.value=r.owner_lc||'/'||r.name_lc||'#'||t.number))
+           LEFT JOIN graphs g ON g.key = ${GRAPH_KEY}
+             AND g.levels IS NOT NULL AND g.fetched_at >= ?
+           WHERE NOT ${BLOCKED}
          ) v
          WHERE v.by_label OR v.by_badge
        )
@@ -123,6 +144,7 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
       isoBefore(now, BADGE_STALE_AFTER_MS),
       readmeSince,
       readmeSince,
+      graphSince,
     )
     .all<VisibleTask>()
   return results
@@ -175,14 +197,16 @@ export function upsertRepos(
     db
       .prepare(
         `INSERT INTO repos (id, owner, name, owner_lc, name_lc, stars, primary_language,
-                            added_at, discovered_at)
+                            owner_type, added_at, discovered_at)
          SELECT value->>'id', value->>'owner', value->>'name', lower(value->>'owner'),
-                lower(value->>'name'), value->>'stars', value->>'primary_language', ?, ?
+                lower(value->>'name'), value->>'stars', value->>'primary_language',
+                value->>'owner_type', ?, ?
          FROM json_each(?) WHERE true
          ON CONFLICT (id) DO UPDATE SET
            owner = excluded.owner, name = excluded.name,
            owner_lc = excluded.owner_lc, name_lc = excluded.name_lc,
            stars = excluded.stars, primary_language = excluded.primary_language,
+           owner_type = COALESCE(excluded.owner_type, repos.owner_type),
            discovered_at = COALESCE(excluded.discovered_at, repos.discovered_at)`,
       )
       .bind(now, discovered ? now : null, json),
@@ -465,4 +489,60 @@ export async function lastRun(db: Db): Promise<{ finished_at: string; status: Ru
        ORDER BY id DESC LIMIT 1`,
     )
     .first<{ finished_at: string; status: RunStatus }>()
+}
+
+export async function deleteUnwantedGraphs(db: Db): Promise<void> {
+  await db.prepare(`DELETE FROM graphs WHERE key NOT IN (${WANTED_GRAPHS})`).run()
+}
+
+/** Wanted graphs to fetch now: never tried first, then the longest waiting. */
+export async function dueGraphs(
+  db: Db,
+  kind: 'user' | 'repo',
+  fetchedBefore: string,
+  checkedBefore: string,
+  limit: number,
+): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT w.key AS key FROM (${WANTED_GRAPHS}) w LEFT JOIN graphs g ON g.key = w.key
+       WHERE instr(w.key, '/') ${kind === 'user' ? '=' : '>'} 0
+         AND (g.fetched_at IS NULL OR g.fetched_at <= ?)
+         AND (g.checked_at IS NULL OR g.checked_at <= ?)
+       ORDER BY g.checked_at, w.key LIMIT ?`,
+    )
+    .bind(fetchedBefore, checkedBefore, limit)
+    .all<{ key: string }>()
+  return results.map((row) => row.key)
+}
+
+export type GraphUpdate = { key: string; levels: string | null }
+
+/** Record an attempt. Without new levels, the old ones and their date stay. */
+export async function saveGraphs(db: Db, updates: GraphUpdate[], now: string): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO graphs (key, levels, fetched_at, checked_at)
+       SELECT value->>'key', value->>'levels',
+              CASE WHEN value->>'levels' IS NOT NULL THEN ? END, ?
+       FROM json_each(?) WHERE true
+       ON CONFLICT (key) DO UPDATE SET
+         levels = COALESCE(excluded.levels, graphs.levels),
+         fetched_at = COALESCE(excluded.fetched_at, graphs.fetched_at),
+         checked_at = excluded.checked_at`,
+    )
+    .bind(now, now, JSON.stringify(updates))
+    .run()
+}
+
+/** Levels of a wanted graph fetched since `since`, or null. */
+export async function visibleGraph(db: Db, key: string, since: string): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT levels FROM graphs WHERE key = ? AND levels IS NOT NULL AND fetched_at >= ?
+         AND key IN (${WANTED_GRAPHS})`,
+    )
+    .bind(key, since)
+    .first<{ levels: string }>()
+  return row?.levels ?? null
 }

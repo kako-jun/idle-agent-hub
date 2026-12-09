@@ -17,14 +17,14 @@ export const SEARCH_TASKS_QUERY = `query SearchTasks($q: String!, $first: Int!, 
             ... on LabeledEvent { createdAt actor { __typename login } label { name } }
             ... on UnlabeledEvent { createdAt label { name } } }
         }
-        repository { databaseId name owner { login } url isPrivate isArchived isFork isDisabled
+        repository { databaseId name owner { __typename login } url isPrivate isArchived isFork isDisabled
                      stargazerCount primaryLanguage { name } }
       }
     }
   }
 }`
 
-const REPOSITORY_FIELDS = `databaseId name owner { login } isPrivate isArchived isFork isDisabled
+const REPOSITORY_FIELDS = `databaseId name owner { __typename login } isPrivate isArchived isFork isDisabled
     stargazerCount primaryLanguage { name }`
 
 export const BADGE_REPOS_QUERY = `query BadgeRepos($q: String!, $first: Int!, $after: String) {
@@ -81,4 +81,18 @@ export function buildOpenIssuesQuery(count: number): string {
     }`
   return `${aliasedQuery('OpenIssues', count, fields)}
 fragment R on Repository { ${REPOSITORY_FIELDS} }`
+}
+
+const CALENDAR = `__typename
+    ... on User { contributionsCollection { contributionCalendar {
+      weeks { contributionDays { weekday contributionLevel } } } } }`
+
+/** Contribution calendars of `count` users (aliases r0..). Logins are always variables. */
+export function buildUserGraphQuery(count: number): string {
+  const indexes = Array.from({ length: count }, (_, index) => index)
+  const variables = indexes.map((i) => `$o${i}: String!`).join(', ')
+  const owners = indexes
+    .map((i) => `  r${i}: repositoryOwner(login: $o${i}) {\n    ${CALENDAR}\n  }`)
+    .join('\n')
+  return `query UserGraphs(${variables}) {\n  rateLimit { cost remaining resetAt }\n${owners}\n}`
 }

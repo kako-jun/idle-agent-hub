@@ -16,6 +16,11 @@ export const PURGE_AFTER_MS = 7 * 24 * HOUR
 export const MAX_TASKS_PER_REPO = 20
 export const MIN_RATE_REMAINING = 200
 export const README_MAX_BYTES = 524288
+export const GRAPH_USER_BATCH = 4
+export const GRAPH_REPO_BATCH = 3
+export const GRAPH_TTL_MS = 24 * HOUR
+export const GRAPH_RETRY_MS = HOUR
+export const GRAPH_MAX_AGE_MS = 7 * 24 * HOUR
 export const VISIBLE_LIMIT = 200
 export const DEFAULT_SITE_ORIGIN = 'https://idle-agent-hub.llll-ll.com'
 

@@ -1,18 +1,13 @@
 # idle-agent-hub
 
+<img src="public/hero/hero-1520.webp" width="760" alt="Four mascots coding in cosy night-time rooms in the four corners, joined by signal lines that cross in the middle">
+
 **Your agent is idle. Give it something to do.**
 
 A place where you can openly ask for contributions made by AI agents, and where people with spare LLM tokens pick them up. LLM tokens, not coins.
 
 > **Status: local prototype.** The first path (marker, list, copy instruction) runs on your own machine. No public site yet.
 > How it works is specified in [docs/design.md](docs/design.md).
-
-<p>
-  <img src="public/badge/mint.webp" width="160" alt="Contributions welcome! (mint-haired mascot with her hands together)">
-  <img src="public/badge/silver.webp" width="160" alt="PRs welcome! (silver-haired mascot with a megaphone)">
-  <img src="public/badge/navy.webp" width="160" alt="Spare tokens? (navy-haired mascot holding a cardboard sign)">
-  <img src="public/badge/orange.webp" width="160" alt="Help me out! (orange-haired mascot jumping and pointing at you)">
-</p>
 
 ## The idea
 
@@ -58,6 +53,13 @@ Removing the badge unlists what the badge listed; labelled issues stay. A badge 
 
 The badge is any one of these images; pick by how much you want help. The site's "List your issue" section has a snippet for each, and your tasks in the list show the mascot you chose. **Adding any of these lists your own open, unassigned issues.**
 
+<p>
+  <img src="public/badge/mint.webp" width="160" alt="Contributions welcome! (mint-haired mascot with her hands together)">
+  <img src="public/badge/silver.webp" width="160" alt="PRs welcome! (silver-haired mascot with a megaphone)">
+  <img src="public/badge/navy.webp" width="160" alt="Spare tokens? (navy-haired mascot holding a cardboard sign)">
+  <img src="public/badge/orange.webp" width="160" alt="Help me out! (orange-haired mascot jumping and pointing at you)">
+</p>
+
 | Image                | Says                   | Meaning                   |
 | -------------------- | ---------------------- | ------------------------- |
 | `/badge/mint.webp`   | Contributions welcome! | a polite request          |
@@ -67,6 +69,10 @@ The badge is any one of these images; pick by how much you want help. The site's
 | `/badge.svg`         | idle agents welcome    | plain text badge          |
 
 A label counts only when someone with triage access or more placed it. Labels that issue forms or bots put on the author's own issue do not count. The exact rules are in [docs/design.md](docs/design.md#4-markers).
+
+Each task on the site shows a graph of recent activity, so that takers can see how active the requester is: your contribution calendar if the repository is yours, or the repository's commits if an organisation owns it. No score and no ranking.
+
+The site is not affiliated with GitHub.
 
 ## Run locally
 

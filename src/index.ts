@@ -5,11 +5,12 @@ import { DEFAULT_SITE_ORIGIN, README_TTL_MINUTES } from './config.ts'
 import { lastRun, listVisibleTasks, type Db } from './db.ts'
 import { FixtureSource } from './github/fixture.ts'
 import { GraphQLSource } from './github/graphql.ts'
-import type { GitHubSource } from './github/source.ts'
+import type { GitHubSource, GraphSource } from './github/source.ts'
+import { graphSvg, readGraph, runGraphCollector } from './graphs.ts'
 import { buildInstruction, publicTemplate } from './instruction.ts'
 import { homePage } from './render/home.ts'
 import { securityHeaders } from './security.ts'
-import { iso, issueUrl } from './text.ts'
+import { iso, isOwner, isRepoName, issueUrl } from './text.ts'
 
 export type Env = {
   DB: Db | D1Database
@@ -72,6 +73,19 @@ app.get('/api/tasks.json', async (c) => {
   })
 })
 
+// /graph/<owner>.svg or /graph/<owner>/<name>.svg
+app.get('/graph/*', async (c) => {
+  const match = /^\/graph\/([a-z0-9-]+)(?:\/([a-z0-9._-]+))?\.svg$/.exec(c.req.path)
+  const [, owner, name] = match ?? []
+  if (!isOwner(owner) || (name !== undefined && !isRepoName(name))) return c.notFound()
+  const key = name === undefined ? owner : `${owner}/${name}`
+  const levels = await readGraph(c.env.DB as Db, key, new Date())
+  if (levels === null) return c.notFound()
+  c.header('Content-Type', 'image/svg+xml; charset=utf-8')
+  c.header('Cache-Control', 'public, max-age=3600')
+  return c.body(graphSvg(levels, c.req.query('weeks') === '26' ? 26 : 53))
+})
+
 app.notFound((c) => {
   c.header('Cache-Control', 'no-store')
   return c.text('Not found', 404)
@@ -83,7 +97,7 @@ app.onError((error, c) => {
   return c.text('Internal error', 500)
 })
 
-function createSource(env: Env): GitHubSource {
+function createSource(env: Env): GitHubSource & GraphSource {
   if (env.COLLECTOR_SOURCE === 'fixture') return new FixtureSource(env.FIXTURE_SCENARIO)
   // Without a token the run is recorded as an error and nothing is fetched.
   return new GraphQLSource(env.GITHUB_TOKEN ?? '')
@@ -93,10 +107,14 @@ export default {
   fetch: app.fetch,
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     const ttl = Number(env.README_TTL_MINUTES || README_TTL_MINUTES)
-    const summary = await runCollector(env.DB as Db, createSource(env), new Date(), {
+    const source = createSource(env)
+    const now = new Date()
+    const summary = await runCollector(env.DB as Db, source, now, {
       siteOrigin: siteOrigin(env),
       readmeTtlMinutes: Number.isFinite(ttl) && ttl >= 0 ? ttl : README_TTL_MINUTES,
     })
     console.log(JSON.stringify(summary))
+    // After the tasks are written: whatever happens here cannot remove or hide one.
+    console.log(JSON.stringify({ graphs: await runGraphCollector(env.DB as Db, source, now) }))
   },
 }

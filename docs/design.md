@@ -958,7 +958,11 @@ npx wrangler d1 execute idle-agent-hub --remote \
   "name": "idle-agent-hub",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/api/*"] },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/api/*", "/graph/*"],
+  },
   "d1_databases": [
     {
       "binding": "DB",

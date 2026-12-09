@@ -1,11 +1,15 @@
 :root {
   color-scheme: dark;
-  --bg: #0c0e0d;
-  --text: #d4d8d2;
-  --muted: #8a918b;
-  --rule: #2b312d;
-  --accent: #c9a54a;
-  --link: #9cc3a4;
+  --bg: #0d1117;
+  --panel: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --link: #2f81f7;
+  --primary: #238636;
+  --button-text: #ffffff;
+  --radius: 6px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
 * {
@@ -13,13 +17,14 @@
 }
 
 body {
-  max-width: 80ch;
+  max-width: 1012px;
   margin: 0 auto;
   padding: 16px;
   background: var(--bg);
   color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-  font-size: 15px;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+  font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -27,28 +32,29 @@ body {
 h1,
 h2,
 h3 {
-  font-size: 1em;
   margin: 0;
+  line-height: 1.3;
 }
 
 h1 {
-  font-size: 1.3em;
+  font-size: 22px;
 }
 
 h2 {
   margin-bottom: 8px;
-  color: var(--accent);
+  font-size: 16px;
+}
+
+h3 {
+  font-size: 15px;
 }
 
 section > h3 {
   margin: 20px 0 8px;
 }
 
-section,
-footer {
+section {
   margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--rule);
 }
 
 p {
@@ -59,29 +65,93 @@ a {
   color: var(--link);
 }
 
-code {
-  font-family: inherit;
+code,
+pre {
+  font-family: var(--mono);
+  font-size: 12px;
 }
 
-.prompt {
-  color: var(--accent);
+code {
+  padding: 1px 4px;
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+img {
+  max-width: 100%;
 }
 
 .muted,
 .facts,
+.activity-label,
 footer {
   color: var(--muted);
 }
 
-dl {
+.hero {
+  text-align: center;
+}
+
+.hero p {
+  margin: 4px 0;
+}
+
+.hero-art {
+  position: relative;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.hero-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* On the crossing point of the signal lines, with a soft dark backing. */
+.hero-art h1 {
+  position: absolute;
+  top: 47.8%;
+  left: 50%;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: rgb(13 17 23 / 88%);
+  box-shadow: 0 0 18px 12px rgb(13 17 23 / 88%);
+  font-size: clamp(18px, 3.4vw, 26px);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.tagline {
+  font-size: 16px;
+}
+
+/* Too narrow for text between the faces: put it under the art. */
+@media (max-width: 599px) {
+  .hero-art h1 {
+    position: static;
+    margin-top: 4px;
+    background: none;
+    box-shadow: none;
+    transform: none;
+  }
+}
+
+.steps {
   display: grid;
-  grid-template-columns: 6ch 1fr;
-  gap: 4px 8px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
   margin: 0;
 }
 
+.steps div {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
 dt {
-  color: var(--accent);
+  font-weight: 600;
 }
 
 dd {
@@ -92,6 +162,33 @@ ol {
   padding-left: 3ch;
 }
 
+.list {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--panel);
+}
+
+.list-head h2,
+.list-head p {
+  margin: 0;
+}
+
+.empty {
+  margin: 0;
+  padding: 24px 16px;
+}
+
 .tasks {
   list-style: none;
   margin: 0;
@@ -100,8 +197,11 @@ ol {
 
 .task {
   display: flow-root;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 12px 16px;
+}
+
+.task + .task {
+  border-top: 1px solid var(--border);
 }
 
 .task-mascot {
@@ -109,14 +209,41 @@ ol {
   margin: 0 0 4px 8px;
 }
 
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 2ch;
+.task-head h3 {
+  display: inline;
+  margin-right: 8px;
+}
+
+.pill {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 2em;
+  font-size: 12px;
 }
 
 .welcome {
-  color: var(--accent);
+  border-color: var(--primary);
+}
+
+.facts {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.activity {
+  clear: right;
+}
+
+.activity-label {
+  margin: 8px 0 4px;
+  font-size: 12px;
+}
+
+.activity img {
+  display: block;
+  height: auto;
 }
 
 .actions {
@@ -130,14 +257,21 @@ button,
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 2ch;
-  border: 1px solid var(--accent);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--accent);
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
   font: inherit;
+  font-weight: 500;
   text-decoration: none;
   cursor: pointer;
+}
+
+button.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--button-text);
 }
 
 /* Without this, `display` above would override the hidden attribute. */
@@ -147,22 +281,24 @@ button[hidden] {
 
 button:hover,
 .button:hover {
-  background: var(--accent);
-  color: var(--bg);
+  border-color: var(--muted);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--link);
   outline-offset: 2px;
 }
 
 summary {
   min-height: 44px;
-  padding: 10px 0;
+  padding: 11px 0;
   color: var(--link);
   list-style: none;
-  text-decoration: underline;
   cursor: pointer;
+}
+
+summary:hover {
+  text-decoration: underline;
 }
 
 summary::-webkit-details-marker {
@@ -174,25 +310,11 @@ pre {
   margin: 8px 0;
   padding: 12px;
   overflow-x: auto;
-  border: 1px solid var(--rule);
-  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-img {
-  max-width: 100%;
-}
-
-.mascots {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 96px));
-  gap: 8px;
-}
-
-.mascots img {
-  width: 100%;
-  height: auto;
 }
 
 .choices {
@@ -204,13 +326,20 @@ img {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
   align-items: center;
-  column-gap: 2ch;
+  column-gap: 16px;
   padding: 8px 0;
 }
 
 .choices pre,
 .choices .note {
   grid-column: 1 / -1;
+}
+
+footer {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
 }
 
 /* The copy result stays on screen, wherever in the list the button was pressed. */
@@ -221,10 +350,15 @@ img {
   left: 0;
   margin: 0;
   padding: 12px 16px;
-  border-top: 1px solid var(--accent);
-  background: var(--bg);
+  border-top: 1px solid var(--primary);
+  background: var(--panel);
 }
 
 body:has(#copy-status:not(:empty)) {
   padding-bottom: 96px;
+}
+
+/* The label name must not break in the middle. */
+:not(pre) > code {
+  white-space: nowrap;
 }

@@ -30,6 +30,9 @@ was created before the schema changed.
 
 Checks: `npm run check` (type check, tests, format).
 
+The same calls also fill the activity graphs: in the fixtures `example-user` (a user) and
+`example-org/tool` (an organisation's repository) have one, and `example-org/bulk` has none.
+
 ## Run against real GitHub
 
 Copy `.dev.vars.example` to `.dev.vars` (ignored by git) and put a fine-grained personal access
@@ -66,6 +69,10 @@ Use `--local` instead of `--remote` for the local database.
 npx wrangler d1 execute idle-agent-hub --remote \
   --command "SELECT * FROM collector_runs ORDER BY id DESC LIMIT 5"
 ```
+
+Activity graphs are not recorded here; each scheduled run logs a `{"graphs": …}` line with its
+errors. A new organisation repository often has no graph for the first hour, while GitHub computes
+its statistics.
 
 A row left as `error` / `unfinished` means the run was killed (for example by the CPU limit).
 

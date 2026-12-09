@@ -5,17 +5,20 @@ import {
   REPO_PAGE_SIZE,
   SEARCH_QUERY,
 } from '../config.ts'
-import { iso } from '../text.ts'
+import { iso, isOwner, isRepoName } from '../text.ts'
 import {
   BADGE_REPOS_QUERY,
   badgeSearchQuery,
   buildOpenIssuesQuery,
   buildReadmeQuery,
+  buildUserGraphQuery,
   SEARCH_TASKS_QUERY,
 } from './queries.ts'
 import {
   SourceError,
   type GitHubSource,
+  type GraphSource,
+  type UserGraphs,
   type ReadmeRequest,
   type IssuesResult,
   type ReadmeResult,
@@ -24,7 +27,16 @@ import {
 } from './source.ts'
 
 const ENDPOINT = 'https://api.github.com/graphql'
+const REST = 'https://api.github.com'
 const DEFAULT_BACKOFF_MS = 15 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+const CONTRIBUTION_LEVELS = [
+  'NONE',
+  'FIRST_QUARTILE',
+  'SECOND_QUARTILE',
+  'THIRD_QUARTILE',
+  'FOURTH_QUARTILE',
+]
 
 type GraphQLError = { type?: unknown; message?: unknown; path?: unknown }
 type Answer = { repoId: number; kind: 'ok' | 'gone' | 'error'; data?: Record<string, any> }
@@ -38,7 +50,41 @@ function retryAfter(headers: Headers): string {
   return iso(new Date(Date.now() + DEFAULT_BACKOFF_MS))
 }
 
-export class GraphQLSource implements GitHubSource {
+/** Levels from a GraphQL contribution calendar; null if it is not the shape we know. */
+function calendarLevels(owner: unknown): string | null {
+  const weeks = (owner as any)?.contributionsCollection?.contributionCalendar?.weeks
+  if (!Array.isArray(weeks)) return null
+  let levels = ''
+  for (const week of weeks) {
+    if (!Array.isArray(week?.contributionDays)) return null
+    for (const day of week.contributionDays) {
+      const level = CONTRIBUTION_LEVELS.indexOf(day?.contributionLevel)
+      // The grid is drawn by position alone, so the days must be where a Sunday start puts them.
+      if (level < 0 || day.weekday !== levels.length % 7) return null
+      levels += level
+    }
+  }
+  return levels || null
+}
+
+/** Levels from REST commit_activity: quarters of the busiest day, rounded up. */
+function commitLevels(weeks: unknown, now: Date): string | null {
+  if (!Array.isArray(weeks) || weeks.length === 0 || weeks.length > 53) return null
+  const counts: number[] = []
+  for (const week of weeks) {
+    const days = week?.days
+    if (typeof week?.week !== 'number' || !Array.isArray(days) || days.length !== 7) return null
+    for (const [i, count] of days.entries()) {
+      if (!Number.isSafeInteger(count) || count < 0) return null
+      // Days still to come are reported as 0: leave them out.
+      if (week.week * 1000 + i * DAY_MS <= now.getTime()) counts.push(count)
+    }
+  }
+  const busiest = Math.max(1, ...counts)
+  return counts.map((count) => Math.ceil((4 * count) / busiest)).join('') || null
+}
+
+export class GraphQLSource implements GitHubSource, GraphSource {
   readonly #token: string
   readonly #fetch: typeof fetch
 
@@ -126,6 +172,60 @@ export class GraphQLSource implements GitHubSource {
         rateRemaining: rate.remaining,
         rateResetAt: iso(new Date(rate.resetAt)),
       },
+    }
+  }
+
+  async userGraphs(logins: string[]): Promise<UserGraphs> {
+    const variables = Object.fromEntries(logins.map((login, i) => [`o${i}`, login]))
+    const ofOneUser = (error: GraphQLError) =>
+      error.type !== 'RATE_LIMITED' &&
+      Array.isArray(error.path) &&
+      logins.some((_, i) => (error.path as unknown[])[0] === `r${i}`)
+    const { body } = await this.#post(buildUserGraphQuery(logins.length), variables, ofOneUser)
+    const rate = body.data?.rateLimit
+    if (typeof rate?.remaining !== 'number' || Number.isNaN(Date.parse(rate.resetAt))) {
+      throw this.#error('GitHub graph response has an unexpected shape')
+    }
+    return {
+      levels: Object.fromEntries(
+        logins.map((login, i) => [login, calendarLevels(body.data?.[`r${i}`])]),
+      ),
+      rateRemaining: rate.remaining,
+      rateResetAt: iso(new Date(rate.resetAt)),
+    }
+  }
+
+  async repoGraph(owner: string, name: string, now: Date): Promise<string | null> {
+    if (!this.#token) throw this.#error('GITHUB_TOKEN not set')
+    if (!isOwner(owner) || !isRepoName(name)) return null
+    const send = this.#fetch
+    let response: Response
+    try {
+      response = await send(`${REST}/repos/${owner}/${name}/stats/commit_activity`, {
+        headers: {
+          Authorization: `Bearer ${this.#token}`,
+          'User-Agent': 'idle-agent-hub',
+          Accept: 'application/vnd.github+json',
+        },
+      })
+    } catch {
+      throw this.#error('GitHub request failed')
+    }
+    // 202: GitHub is still computing. 204: no commits. 404: gone.
+    if ([202, 204, 404].includes(response.status)) return null
+    if (!response.ok) {
+      const { status, headers } = response
+      // A 403 can also mean that this one repository is blocked.
+      const limited =
+        status === 429 ||
+        (status === 403 &&
+          (headers.has('retry-after') || headers.get('x-ratelimit-remaining') === '0'))
+      throw this.#error(`GitHub responded ${status}`, limited ? retryAfter(headers) : undefined)
+    }
+    try {
+      return commitLevels(await response.json(), now)
+    } catch {
+      throw this.#error('GitHub response is not valid JSON')
     }
   }
 

@@ -3,6 +3,8 @@ import scenarioB from '../../fixtures/scenario-b.json' with { type: 'json' }
 import { BADGE_ISSUE_PAGE, PAGE_SIZE, REPO_PAGE_SIZE } from '../config.ts'
 import type {
   GitHubSource,
+  GraphSource,
+  UserGraphs,
   IssuesResult,
   ReadmeRequest,
   ReadmeResult,
@@ -18,6 +20,8 @@ type Fixture = {
   /** Open issues per owner/name, newest first, as the scan would get them. */
   issues: Record<string, { repository: Repository; nodes: unknown[] }>
   readmes: Record<string, FixtureReadme>
+  /** Levels per graph key (user login, or owner/name); a key without data has none. */
+  graphs: Record<string, string>
 }
 
 const RATE = { rateRemaining: 5000, rateResetAt: '2000-01-01T00:00:00Z' }
@@ -39,11 +43,21 @@ const SCENARIOS: Record<'a' | 'b', Fixture> = {
 }
 
 /** Synthetic data in the shape of the real queries, for local runs without a token. */
-export class FixtureSource implements GitHubSource {
+export class FixtureSource implements GitHubSource, GraphSource {
   readonly #fixture: Fixture
 
   constructor(scenario: string = 'a') {
     this.#fixture = SCENARIOS[scenario === 'b' ? 'b' : 'a']
+  }
+
+  async userGraphs(logins: string[]): Promise<UserGraphs> {
+    const { graphs } = this.#fixture
+    const levels = Object.fromEntries(logins.map((login) => [login, graphs[login] ?? null]))
+    return { levels, ...RATE }
+  }
+
+  async repoGraph(owner: string, name: string): Promise<string | null> {
+    return this.#fixture.graphs[`${owner}/${name}`] ?? null
   }
 
   async searchPage(after: string | null): Promise<SearchPage> {

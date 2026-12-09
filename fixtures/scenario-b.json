@@ -48,6 +48,7 @@
         "databaseId": 1001,
         "name": "tool",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/tool",
@@ -106,6 +107,7 @@
         "databaseId": 1001,
         "name": "tool",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/tool",
@@ -164,6 +166,7 @@
         "databaseId": 1001,
         "name": "tool",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/tool",
@@ -240,6 +243,7 @@
         "databaseId": 1001,
         "name": "tool",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/tool",
@@ -305,6 +309,7 @@
         "databaseId": 1001,
         "name": "tool",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/tool",
@@ -363,6 +368,7 @@
         "databaseId": 1001,
         "name": "tool",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/tool",
@@ -421,6 +427,7 @@
         "databaseId": 1002,
         "name": "notes",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/notes",
@@ -477,6 +484,7 @@
         "databaseId": 1003,
         "name": "old",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/old",
@@ -535,6 +543,7 @@
         "databaseId": 1004,
         "name": "quiet",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/quiet",
@@ -593,6 +602,7 @@
         "databaseId": 1005,
         "name": "badge",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/badge",
@@ -651,6 +661,7 @@
         "databaseId": 1006,
         "name": "bare",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/bare",
@@ -707,6 +718,7 @@
         "databaseId": 1001,
         "name": "tool",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/tool",
@@ -765,6 +777,7 @@
         "databaseId": 1007,
         "name": "blocked",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/blocked",
@@ -827,6 +840,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -885,6 +899,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -943,6 +958,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1001,6 +1017,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1059,6 +1076,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1117,6 +1135,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1175,6 +1194,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1233,6 +1253,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1291,6 +1312,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1349,6 +1371,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1407,6 +1430,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1465,6 +1489,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1523,6 +1548,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1581,6 +1607,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1639,6 +1666,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1697,6 +1725,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1755,6 +1784,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1813,6 +1843,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1871,6 +1902,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1929,6 +1961,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -1987,6 +2020,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2045,6 +2079,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2103,6 +2138,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2161,6 +2197,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2219,6 +2256,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2277,6 +2315,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2335,6 +2374,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2393,6 +2433,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2451,6 +2492,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2509,6 +2551,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2567,6 +2610,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2625,6 +2669,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2683,6 +2728,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2741,6 +2787,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2799,6 +2846,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2857,6 +2905,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2915,6 +2964,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -2973,6 +3023,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -3031,6 +3082,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -3089,6 +3141,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -3147,6 +3200,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -3205,6 +3259,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -3263,6 +3318,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -3321,6 +3377,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -3379,6 +3436,7 @@
         "databaseId": 1008,
         "name": "bulk",
         "owner": {
+          "__typename": "Organization",
           "login": "example-org"
         },
         "url": "https://github.com/example-org/bulk",
@@ -3437,6 +3495,7 @@
         "databaseId": 2000,
         "name": "sample-mint",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/sample-mint",
@@ -3495,6 +3554,7 @@
         "databaseId": 2001,
         "name": "sample-silver",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/sample-silver",
@@ -3553,6 +3613,7 @@
         "databaseId": 2002,
         "name": "sample-navy",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/sample-navy",
@@ -3611,6 +3672,7 @@
         "databaseId": 2003,
         "name": "sample-orange",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/sample-orange",
@@ -3669,6 +3731,7 @@
         "databaseId": 3000,
         "name": "open-house",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/open-house",
@@ -3727,6 +3790,7 @@
         "databaseId": 3000,
         "name": "open-house",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/open-house",
@@ -3785,6 +3849,7 @@
         "databaseId": 3000,
         "name": "open-house",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/open-house",
@@ -3843,6 +3908,7 @@
         "databaseId": 3001,
         "name": "shut",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/shut",
@@ -3901,6 +3967,7 @@
         "databaseId": 3002,
         "name": "huge",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/huge",
@@ -3959,6 +4026,7 @@
         "databaseId": 3003,
         "name": "leaving",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/leaving",
@@ -4017,6 +4085,7 @@
         "databaseId": 3004,
         "name": "prolific",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/prolific",
@@ -4075,6 +4144,7 @@
         "databaseId": 3004,
         "name": "prolific",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/prolific",
@@ -4133,6 +4203,7 @@
         "databaseId": 3004,
         "name": "prolific",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/prolific",
@@ -4221,6 +4292,7 @@
       "databaseId": 3000,
       "name": "open-house",
       "owner": {
+        "__typename": "User",
         "login": "example-user"
       },
       "url": "https://github.com/example-user/open-house",
@@ -4237,6 +4309,7 @@
       "databaseId": 3001,
       "name": "shut",
       "owner": {
+        "__typename": "User",
         "login": "example-user"
       },
       "url": "https://github.com/example-user/shut",
@@ -4253,6 +4326,7 @@
       "databaseId": 3002,
       "name": "huge",
       "owner": {
+        "__typename": "User",
         "login": "example-user"
       },
       "url": "https://github.com/example-user/huge",
@@ -4269,6 +4343,7 @@
       "databaseId": 3003,
       "name": "leaving",
       "owner": {
+        "__typename": "User",
         "login": "example-user"
       },
       "url": "https://github.com/example-user/leaving",
@@ -4285,6 +4360,7 @@
       "databaseId": 3004,
       "name": "prolific",
       "owner": {
+        "__typename": "User",
         "login": "example-user"
       },
       "url": "https://github.com/example-user/prolific",
@@ -4301,6 +4377,7 @@
       "databaseId": 3006,
       "name": "mentions",
       "owner": {
+        "__typename": "User",
         "login": "example-user"
       },
       "url": "https://github.com/example-user/mentions",
@@ -4317,6 +4394,7 @@
       "databaseId": 3005,
       "name": "forked",
       "owner": {
+        "__typename": "User",
         "login": "example-user"
       },
       "url": "https://github.com/example-user/forked",
@@ -4336,6 +4414,7 @@
         "databaseId": 3000,
         "name": "open-house",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/open-house",
@@ -4628,6 +4707,7 @@
         "databaseId": 3001,
         "name": "shut",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/shut",
@@ -4704,6 +4784,7 @@
         "databaseId": 3002,
         "name": "huge",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/huge",
@@ -4780,6 +4861,7 @@
         "databaseId": 3003,
         "name": "leaving",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/leaving",
@@ -4856,6 +4938,7 @@
         "databaseId": 3004,
         "name": "prolific",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/prolific",
@@ -5616,6 +5699,7 @@
         "databaseId": 3005,
         "name": "forked",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/forked",
@@ -5662,6 +5746,7 @@
         "databaseId": 3006,
         "name": "mentions",
         "owner": {
+          "__typename": "User",
           "login": "example-user"
         },
         "url": "https://github.com/example-user/mentions",
@@ -5703,5 +5788,9 @@
         }
       ]
     }
+  },
+  "graphs": {
+    "example-user": "00000000200200211010000021003141430422314030004000202000310003002000400000000000300000000000000100021100000200100012400010411001010100023010412322401201002420434132221000302100231020011111314422300041200002001002211223121321011210100124101314230040214102320240041120012004004103000100000020000003114104331144034112002313100000030010300002131103344320012342202400200000",
+    "example-org/tool": "01140100240220020311133102200020000000000000100000020000012002004301002104024104010131130000300000040012000220000144002100002021111100440000020000010241404101242342112004122230422120040232000002400123310020143002404300000340032113013132030110020034031000040000001200044400200001000301000120222000000010001030040000000000300000000000000002321101012110000000000000002000"
   }
 }

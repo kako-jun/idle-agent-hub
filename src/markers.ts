@@ -165,6 +165,9 @@ export type Repository = RepoRow & {
   isFork: boolean
 }
 
+// Anything else only means that no activity graph is shown.
+const ownerType = (value: unknown) => (value === 'User' || value === 'Organization' ? value : null)
+
 /** Validate a repository object from GitHub. */
 export function evaluateRepository(value: unknown): Repository | null {
   if (!isObject(value) || !isObject(value.owner)) return null
@@ -191,6 +194,7 @@ export function evaluateRepository(value: unknown): Repository | null {
     name,
     stars,
     primary_language: language ? sanitizeText(language.name as string, 40) || null : null,
+    owner_type: ownerType(value.owner.__typename),
     isPrivate,
     isArchived,
     isDisabled,
@@ -285,8 +289,9 @@ function readIssue(
   }
 }
 
-function repoRow({ id, owner, name, stars, primary_language }: Repository): RepoRow {
-  return { id, owner, name, stars, primary_language }
+export function repoRow(repository: Repository): RepoRow {
+  const { id, owner, name, stars, primary_language, owner_type } = repository
+  return { id, owner, name, stars, primary_language, owner_type }
 }
 
 /**

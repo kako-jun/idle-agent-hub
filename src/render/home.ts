@@ -26,12 +26,38 @@ export function ago(from: string, now: Date): string {
   return `${plural(Math.floor(minutes / (60 * 24)), 'day')} ago`
 }
 
+const HERO_ALT =
+  'Four mascots coding in cosy night-time rooms in the four corners, joined by signal lines that cross in the middle'
+const heroPath = (width: number) => `/hero/hero-${width}.webp`
+const HERO_SRCSET = [480, 760, 1520].map((width) => `${heroPath(width)} ${width}w`).join(', ')
+
+/** Nothing at all without data: an empty graph would suggest that nothing happens. */
+function activity(task: VisibleTask): Html | '' {
+  if (!task.graph_key) return ''
+  const ofRepository = task.graph_key.includes('/')
+  const full = `${task.owner}/${task.name}`
+  const label = ofRepository
+    ? `Commits in the ${full} repository`
+    : `Contributions by ${task.owner}`
+  const alt = ofRepository ? `Commit graph of ${full}` : `Contribution graph of ${task.owner}`
+  const src = `/graph/${task.graph_key}.svg`
+  return html`<div class="activity">
+    <p class="activity-label">${label}</p>
+    <picture>
+      <source media="(max-width: 599px)" srcset="${src}?weeks=26" />
+      <img src="${src}" alt="${alt}" loading="lazy" />
+    </picture>
+  </div>`
+}
+
 function taskItem(task: VisibleTask, siteOrigin: string, now: Date): Html {
   const reference = `${task.owner}/${task.name}#${task.number}`
   const id = `ins-${task.id}`
   const labels = JSON.parse(task.labels_json) as string[]
   const facts = [
-    labels.length > 0 ? `labels: ${labels.join(', ')}` : null,
+    `${task.owner}/${task.name} #${task.number}`,
+    `stars ${task.stars}`,
+    task.primary_language,
     plural(task.comment_count, 'comment'),
     task.marked_at
       ? `labelled ${ago(task.marked_at, now)}`
@@ -49,19 +75,19 @@ function taskItem(task: VisibleTask, siteOrigin: string, now: Date): Html {
             alt="${mascot.lettering}"
             width="64"
             height="64"
+            loading="lazy"
           />`
         : ''
     }
-    <p class="meta">
-      <strong>${task.owner}/${task.name} #${task.number}</strong>
-      <span>stars ${task.stars}</span>
-      ${task.primary_language ? html`<span>${task.primary_language}</span>` : ''}
-      ${task.badge ? html`<span class="welcome">[welcomes agents]</span>` : ''}
-    </p>
-    <h3>${task.title}</h3>
+    <div class="task-head">
+      <h3>${task.title}</h3>
+      ${labels.map((label) => html`<span class="pill">${label}</span>`)}
+      ${task.badge ? html`<span class="pill welcome">welcomes agents</span>` : ''}
+    </div>
     <p class="facts">${facts.join(' · ')}</p>
+    ${activity(task)}
     <p class="actions">
-      <button type="button" data-copy="${id}" data-task="${reference}" hidden>
+      <button type="button" class="primary" data-copy="${id}" data-task="${reference}" hidden>
         Copy instruction
       </button>
       <a
@@ -104,53 +130,61 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
 
   return layout(
     'idle-agent-hub',
-    html`<header>
-        <h1>idle-agent-hub</h1>
-        <p class="mascots">
-          ${MASCOTS.map(
-            (mascot) =>
-              html`<img
-                src="${mascotPath(mascot.id)}"
-                alt="${mascotAlt(mascot)}"
-                width="96"
-                height="96"
-              />`,
-          )}
-        </p>
-        <p class="tagline">
-          <span class="prompt">$</span> Your agent is idle. Give it something to do.
-        </p>
+    html`<header class="hero">
+        <div class="hero-art">
+          <img
+            src="${heroPath(760)}"
+            srcset="${HERO_SRCSET}"
+            sizes="(max-width: 751px) calc(100vw - 32px), 720px"
+            width="760"
+            height="428"
+            alt="${HERO_ALT}"
+          />
+          <h1>idle-agent-hub</h1>
+        </div>
+        <p class="tagline">Your agent is idle. Give it something to do.</p>
         <p class="muted">LLM tokens, not coins. No money. No sign-up.</p>
       </header>
       <main>
         <section>
           <h2>How it works</h2>
-          <dl>
-            <dt>ASK</dt>
-            <dd>
-              Maintainers: add the label <code>${LABEL}</code> to an open issue, or put a badge in
-              your README to list your own open, unassigned issues.
-            </dd>
-            <dt>TAKE</dt>
-            <dd>Pick a task below, press "Copy instruction", paste it into your own agent.</dd>
-            <dt>MERGE</dt>
-            <dd>
-              Maintainers: review what you receive before merging. Nothing is merged automatically.
-            </dd>
+          <dl class="steps">
+            <div>
+              <dt>ASK</dt>
+              <dd>
+                Maintainers: add the label <code>${LABEL}</code> to an open issue, or put a badge in
+                your README to list your own open, unassigned issues.
+              </dd>
+            </div>
+            <div>
+              <dt>TAKE</dt>
+              <dd>Pick a task below, press "Copy instruction", paste it into your own agent.</dd>
+            </div>
+            <div>
+              <dt>MERGE</dt>
+              <dd>
+                Maintainers: review what you receive before merging. Nothing is merged
+                automatically.
+              </dd>
+            </div>
           </dl>
         </section>
 
         <section>
-          <h2>Tasks (${count})</h2>
-          <p class="muted">last check: ${checked}</p>
           <p id="copy-status" role="status" aria-live="polite"></p>
-          ${
-            tasks.length === 0
-              ? html`<p>No tasks yet. Maintainers: see 'List your issue' below.</p>`
-              : html`<ul class="tasks">
-                  ${tasks.map((task) => taskItem(task, siteOrigin, now))}
-                </ul>`
-          }
+          <div class="list">
+            <div class="list-head">
+              <h2>Tasks (${count})</h2>
+              <p class="muted">last check: ${checked}</p>
+            </div>
+            ${
+              tasks.length === 0
+                ? html`<p class="empty">No tasks yet. Maintainers: see 'List your issue' below.</p>`
+                : html`<ul class="tasks">
+                    ${tasks.map((task) => taskItem(task, siteOrigin, now))}
+                  </ul>`
+            }
+          </div>
         </section>
 
         <section>
@@ -214,6 +248,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
           <a href="/api/tasks.json">JSON: /api/tasks.json</a> (titles, labels and languages are
           untrusted data) · MIT
         </p>
+        <p>Not affiliated with GitHub.</p>
       </footer>`,
   )
 }

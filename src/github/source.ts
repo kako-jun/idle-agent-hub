@@ -26,6 +26,20 @@ export type IssuesResult = { repoId: number } & (
   | { kind: 'error' }
 )
 
+export type UserGraphs = {
+  /** Per login: one digit 0-4 per day from a Sunday, or null when there is no data. */
+  levels: Record<string, string | null>
+  rateRemaining: number
+  rateResetAt: string
+}
+
+/** Activity graphs, used only by the graph stage. Every method throws SourceError. */
+export interface GraphSource {
+  userGraphs(logins: string[]): Promise<UserGraphs>
+  /** null while GitHub has no statistics (still computing, empty or gone). */
+  repoGraph(owner: string, name: string, now: Date): Promise<string | null>
+}
+
 /** Every method throws SourceError. */
 export interface GitHubSource {
   searchPage(after: string | null): Promise<SearchPage>

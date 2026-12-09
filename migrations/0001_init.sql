@@ -7,6 +7,8 @@ CREATE TABLE repos (
   name_lc           TEXT NOT NULL,
   stars             INTEGER NOT NULL DEFAULT 0,
   primary_language  TEXT,
+  owner_type        TEXT                          -- decides which graph is shown
+                    CHECK (owner_type IN ('User','Organization')),
   readme_state      TEXT NOT NULL DEFAULT 'unchecked'
                     CHECK (readme_state IN ('unchecked','ok','missing','opted_out','too_large','error')),
   badge             TEXT                          -- first badge image in the README
@@ -54,7 +56,17 @@ CREATE TABLE blocklist (
   PRIMARY KEY (kind, value)
 );
 
--- Key/value collector state: sweep_id, sweep_seen, cursor, badge_cursor, badge_seen, backoff_until.
+-- Activity graphs. key is lower-case: "someone" is a user's contribution calendar,
+-- "org/project" the commits of an organisation's repository.
+CREATE TABLE graphs (
+  key        TEXT PRIMARY KEY,
+  levels     TEXT,                                -- one digit 0-4 per day, from a Sunday; NULL: no data
+  fetched_at TEXT,                                -- when levels were read
+  checked_at TEXT NOT NULL                        -- last attempt
+);
+
+-- Key/value collector state: sweep_id, sweep_seen, cursor, badge_cursor, badge_seen, backoff_until,
+-- graph_backoff_until.
 CREATE TABLE collector_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

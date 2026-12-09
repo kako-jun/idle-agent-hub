@@ -88,7 +88,7 @@ test('/ prints the template once, and one hidden button and exact instruction pe
   const link = 'href="https://github.com/example-org/tool/issues/1"'
   assert.ok(html.includes(link))
   assert.ok(html.includes('rel="noopener noreferrer nofollow ugc"'))
-  assert.ok(html.includes('[welcomes agents]'))
+  assert.ok(html.includes('welcomes agents</span>'))
 })
 
 test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
@@ -98,8 +98,8 @@ test('/ shows the four mascots and a README snippet for each, plus the text badg
   const snippets = unescape(html).match(/<a href="[^"]*"><img src="[^"]*" width="160"[^>]*><\/a>/g)!
   assert.equal(snippets.length, 4)
   for (const [i, id] of ['mint', 'silver', 'navy', 'orange'].entries()) {
-    // Once next to the title, once next to its snippet.
-    assert.equal(count(html, `src="/badge/${id}.webp"`), 2)
+    // Only next to its snippet: the header shows the artwork instead.
+    assert.equal(count(html, `src="/badge/${id}.webp"`), 1)
     assert.ok(snippets[i]!.includes(`src="${ORIGIN}/badge/${id}.webp"`))
     assert.match(snippets[i]!, /alt="[^"]+ \(idle-agent-hub\)"/)
     assert.equal(findBadge(snippets[i]!, ORIGIN), id)
@@ -107,7 +107,20 @@ test('/ shows the four mascots and a README snippet for each, plus the text badg
   }
   for (const img of html.match(/<img[^>]*>/g)!) assert.match(img, /\salt="[^"]+"/)
   assert.ok(html.includes(`![idle agents welcome](${ORIGIN}/badge.svg)`))
-  assert.ok(html.indexOf('/badge/mint.webp') < html.indexOf('How it works'))
+})
+
+test('/ has the artwork with the name as text on it, and says it is not affiliated', async () => {
+  const { existsSync } = await import('node:fs')
+  const html = await (await app.request('/', {}, env())).text()
+  const header = html.match(/<header[\s\S]*?<\/header>/)![0]
+  assert.match(header, /alt="Four mascots[^"]+"/)
+  assert.match(header, /<h1>idle-agent-hub<\/h1>/)
+  for (const width of [480, 760, 1520]) {
+    assert.ok(header.includes(`/hero/hero-${width}.webp ${width}w`))
+    assert.ok(existsSync(new URL(`../public/hero/hero-${width}.webp`, import.meta.url)))
+  }
+  assert.ok(!header.includes('/badge/'))
+  assert.ok(html.includes('Not affiliated with GitHub.'))
 })
 
 test('a task shows the mascot of its repository; the text badge shows only the mark', async () => {
@@ -123,7 +136,7 @@ test('a task shows the mascot of its repository; the text badge shows only the m
     await runCollector(db, source, new Date(), { siteOrigin: ORIGIN })
     const html = await (await app.request('/', {}, env(db))).text()
     const row = html.match(/<li class="task">[\s\S]*?<\/li>/)![0]
-    assert.ok(row.includes('[welcomes agents]'))
+    assert.ok(row.includes('welcomes agents</span>'))
     if (mascot) {
       assert.match(row, /class="task-mascot"/)
       assert.ok(row.includes(`src="/badge/${mascot}.webp"`))
