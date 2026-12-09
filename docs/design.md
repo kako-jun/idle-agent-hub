@@ -37,6 +37,7 @@ scheduled Worker (every 10 min) ── issue search       ──► label: verif
         │                         open issues        ──► badge: the maintainers' own, unassigned issues
         ▼
 D1 (tasks, repos)  ── each task remembers how it was listed (label, badge or both)
+        │            ── graphs: activity of the requester, refreshed about daily (6.7)
         │
         ▼
 GET /  (server-rendered HTML)  ──► "Copy instruction" button per task
@@ -87,6 +88,13 @@ Checked later the same day for badge discovery (4.4):
 | The same query works in GraphQL `search(type: REPOSITORY)` with `is:public archived:false`, cost 1 point                                                                                                                                                                                                                                                                                              | Real `gh api graphql` call                |
 | `issues(states: OPEN, filterBy: { assignee: null })` returns only unassigned issues (on one repository: 1,093 open = 1,060 unassigned + 33 assigned); three aliased repositories with 30 issues each cost 1 point                                                                                                                                                                                     | Real `gh api graphql` calls               |
 
+Checked later the same day for the contribution graph (6.7):
+
+| Fact                                                                                                                                                                                                                                                                                                                                                                                            | How                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `repositoryOwner(login) { __typename ... on User { contributionsCollection { contributionCalendar { weeks { contributionDays { weekday contributionLevel } } } } } }` works for another user; 53 weeks, the first one starting on a Sunday, the last one ending today; four aliased owners cost 1 point; an unknown login is `null` without an error; an organisation answers only `__typename` | Real `gh api graphql` call                                                                                  |
+| `GET /repos/{o}/{r}/stats/commit_activity` returns 52 weeks (`week` = Sunday 00:00 UTC, `days` Sunday to Saturday, days still to come are 0), uses the `core` rate limit, and answers **202** with `{}` while GitHub computes it                                                                                                                                                                | Real calls: 200 on several repositories, 202 on two that had not been asked recently, 404 on an unknown one |
+
 ### Not verified (and how the design copes)
 
 - **Whether GraphQL accepts unauthenticated requests.** The docs only describe authenticated use, and my unauthenticated test was refused by an IP-wide REST rate limit before it could answer. The design always sends a token, so it does not matter. Running unauthenticated from Cloudflare would also share rate limits with every other Worker on the same egress IP, which is a second reason to use a token.
@@ -94,6 +102,8 @@ Checked later the same day for badge discovery (4.4):
 - **The exact CPU cost of one collector run on the Free plan.** Estimated at a few ms (one JSON parse of ≤50 issues + ≤5 READMEs). The design bounds work per run (section 6.6) and records failures; see open decision 5.
 - **GitHub's truncation threshold for `Blob.text`.** The collector treats `isTruncated: true` or `byteSize > 512 KiB` as "cannot check" and hides the repository (fail closed).
 - **How complete repository search is.** It is not known whether every README is indexed, or how long after a push (a repository one day old was found). A quoted badge-image phrase that surely occurs in a very large number of READMEs reported only about 38,000 repositories, so completeness must not be assumed. The design therefore only ever **adds** candidates from search; nothing is removed because a search did not return it. A badge repository that search does not find is missed (the safe side); it is still found if one of its issues carries the label.
+- **Private contribution counts.** A user's calendar includes private contributions only if they chose to show them; for the owner of the operator's token it might include them anyway. Only a level of 0–4 per day is stored.
+- **204 from `commit_activity`** (documented for empty repositories) was not observed; it is treated like 202 (no graph).
 - **Code search** was not used (it needs REST and has a lower rate limit).
 
 ## 3. Stack and the conventions it follows
@@ -257,6 +267,8 @@ CREATE TABLE repos (
   name_lc           TEXT NOT NULL,
   stars             INTEGER NOT NULL DEFAULT 0,
   primary_language  TEXT,
+  owner_type        TEXT                          -- decides which graph is shown (6.7)
+                    CHECK (owner_type IN ('User','Organization')),
   readme_state      TEXT NOT NULL DEFAULT 'unchecked'
                     CHECK (readme_state IN ('unchecked','ok','missing','opted_out','too_large','error')),
   badge             TEXT                          -- first badge image in the README
@@ -304,7 +316,17 @@ CREATE TABLE blocklist (
   PRIMARY KEY (kind, value)
 );
 
--- Key/value collector state: sweep_id, sweep_seen, cursor, badge_cursor, badge_seen, backoff_until.
+-- Activity graphs (6.7). key is lower-case: "someone" is a user's contribution calendar,
+-- "org/project" the commits of an organisation's repository.
+CREATE TABLE graphs (
+  key        TEXT PRIMARY KEY,
+  levels     TEXT,                                -- one digit 0-4 per day, from a Sunday; NULL: no data
+  fetched_at TEXT,                                -- when levels were read
+  checked_at TEXT NOT NULL                        -- last attempt
+);
+
+-- Key/value collector state: sweep_id, sweep_seen, cursor, badge_cursor, badge_seen, backoff_until,
+-- graph_backoff_until.
 CREATE TABLE collector_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -357,6 +379,8 @@ ORDER BY CASE WHEN by_label THEN marked_at ELSE issue_created_at END DESC, id DE
 LIMIT 200;
 ```
 
+The query also left-joins `graphs` on the task's graph key, only for data newer than `GRAPH_MAX_AGE`, and returns the key (`graph_key`, or `null`). The join cannot hide a task, and the levels are not read for the page.
+
 Only plain `?` parameters are used (`node:sqlite`, used by the tests, does not bind `?1` positionally). Timestamps are ISO 8601 UTC without milliseconds, so they compare as strings.
 
 Fail-closed: a listing whose verification is stale is not shown, a badge listing also needs a freshly checked README with a badge and no opt-out, and a blocked entry is never shown, regardless of what the collector managed to do.
@@ -385,6 +409,11 @@ Designed for later issues without building them: `repos` can later get a `policy
 | `MAX_TASKS_PER_REPO`   | 20                                                                                      |                                                                                                                                           |
 | `MIN_RATE_REMAINING`   | 200                                                                                     | skip run if GraphQL `remaining` below this                                                                                                |
 | `README_MAX_BYTES`     | 524288                                                                                  |                                                                                                                                           |
+| `GRAPH_USER_BATCH`     | 4                                                                                       | user calendars per run, one request                                                                                                       |
+| `GRAPH_REPO_BATCH`     | 3                                                                                       | organisation repositories per run, one request each                                                                                       |
+| `GRAPH_TTL`            | 24 h                                                                                    | refresh interval of a graph                                                                                                               |
+| `GRAPH_RETRY`          | 1 h                                                                                     | wait after an attempt that brought no data (202, error)                                                                                   |
+| `GRAPH_MAX_AGE`        | 7 d                                                                                     | an older graph is not shown                                                                                                               |
 | cron                   | `*/10 * * * *`                                                                          | `wrangler.jsonc`                                                                                                                          |
 | env `COLLECTOR_SOURCE` | `github` (default in `wrangler.jsonc`) or `fixture`                                     |                                                                                                                                           |
 | env `FIXTURE_SCENARIO` | `a` (default) or `b`                                                                    | only used when `COLLECTOR_SOURCE=fixture`                                                                                                 |
@@ -428,6 +457,19 @@ Two implementations:
 
 - `GraphQLSource(token, fetchImpl = fetch)` — `POST https://api.github.com/graphql`, headers `Authorization: Bearer <token>`, `User-Agent: idle-agent-hub`, `Content-Type: application/json`. Throws `SourceError` on: non-2xx; a body with `errors` (any — partial data is discarded, except that in the two per-repository queries (6.4) an error whose `path` starts at one repository alias, other than `RATE_LIMITED`, concerns that repository only); malformed JSON. On 403/429, or a `RATE_LIMITED` GraphQL error, sets `retryAfter` from `retry-after` (seconds) or `x-ratelimit-reset` (epoch seconds), else now + 15 min. Never includes the token or headers in error messages. With an empty token it throws `GITHUB_TOKEN not set` without calling `fetch`. `fetch` is called as a plain function (Workers reject it with another `this`).
 - `FixtureSource(scenario)` — returns data from `fixtures/scenario-<a|b>.json` (imported with `with { type: 'json' }`), paginated by `PAGE_SIZE` (repository search by `REPO_PAGE_SIZE`) so multi-page sweeps are exercised. `after` is the stringified offset.
+
+Both also implement `GraphSource`, used only by the graph stage (6.7). `levels` is a string with one digit 0–4 per day, starting on a Sunday; `null` means that there is no data (yet).
+
+```ts
+export interface GraphSource {
+  userGraphs(logins: string[]): Promise<{
+    levels: Record<string, string | null>
+    rateRemaining: number
+    rateResetAt: string
+  }>
+  repoGraph(owner: string, name: string, now: Date): Promise<string | null>
+}
+```
 
 The collector validates every node it uses (section 9.1) and never trusts shapes from either source.
 
@@ -496,6 +538,7 @@ query SearchTasks($q: String!, $first: Int!, $after: String) {
           databaseId
           name
           owner {
+            __typename
             login
           }
           url
@@ -564,6 +607,7 @@ query BadgeRepos($q: String!, $first: Int!, $after: String) {
         databaseId
         name
         owner {
+          __typename
           login
         }
         isPrivate
@@ -584,7 +628,7 @@ query BadgeRepos($q: String!, $first: Int!, $after: String) {
 
 ```graphql
 r0: repository(owner: $o0, name: $n0) {
-  databaseId name owner { login } isPrivate isArchived isFork isDisabled
+  databaseId name owner { __typename login } isPrivate isArchived isFork isDisabled
   stargazerCount primaryLanguage { name }
   issues(first: 30, states: OPEN, filterBy: { assignee: null },
          orderBy: { field: CREATED_AT, direction: DESC }) {
@@ -656,19 +700,49 @@ Latency while volumes are small: a label or a closed issue is seen within about 
 
 Rotation capacity: READMEs 5 per run (720 a day), badge issues 3 repositories per run (432 a day). Both queues are first come, first served. Up to about 430 badge repositories every badge listing is re-read within `BADGE_STALE_AFTER`; beyond that the rotation stays fair but each listing is hidden part of the time. Raise the batches (Paid plan) before that.
 
-If production logs show CPU-limit errors, lower `PAGE_SIZE`, `README_BATCH` or `BADGE_ISSUE_PAGE`, or move to the Paid plan (open decision 5).
+The graph stage (6.7) runs in the same invocation and adds at most 4 fetches and 7 D1 statements; the test that counts statements includes it.
+
+If production logs show CPU-limit errors, lower `PAGE_SIZE`, `README_BATCH`, `BADGE_ISSUE_PAGE` or the graph batches, or move to the Paid plan (open decision 5).
+
+### 6.7 Activity graphs (`src/graphs.ts`)
+
+So that takers can see how active the requester is, each task shows a calendar of activity. No numbers, scores or ranking.
+
+| Repository owner | Graph                                                                                                    | Key          | Label on the page                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------- | ------------ | -------------------------------------- |
+| `User`           | that user's contribution calendar (GraphQL, levels as GitHub reports them)                               | `owner`      | `Contributions by owner`               |
+| `Organization`   | commits of the repository (REST `stats/commit_activity`; level = quarter of the busiest day, rounded up) | `owner/name` | `Commits in the owner/name repository` |
+| unknown          | none                                                                                                     |              |                                        |
+
+The owner type comes with the repository fields of the collector's queries (`repos.owner_type`).
+
+`runGraphCollector(db, source, now)` runs **after** the task collector has finished and written its run record, and shares nothing with it but the database, so a graph failure never removes or hides a task, and does not change "last check".
+
+1. Delete every graph whose key is not **wanted**. A key is wanted while a stored task's repository maps to it and that task is not on the blocklist. This also happens while backing off. An opt-out removes the tasks first (4), and with them the graph.
+2. If `backoff_until` (set by the task collector) or `graph_backoff_until` is in the future, stop.
+3. Pick the wanted keys that are due: no data or data older than `GRAPH_TTL`, and not tried within `GRAPH_RETRY`; never-tried first, then the longest waiting. Up to `GRAPH_USER_BATCH` users and `GRAPH_REPO_BATCH` repositories.
+4. Fetch: one GraphQL request for the users, one REST request per repository. 202, 204 and 404 mean no data.
+5. Save: `checked_at = now` for every key tried; `levels` and `fetched_at` only when data came (old data is kept until `GRAPH_MAX_AGE`).
+
+A rate limit (429, or 403 with `retry-after` or no quota left, or `RATE_LIMITED`) sets `graph_backoff_until` and stops the stage; so does a GraphQL `remaining` below `MIN_RATE_REMAINING`. Any other `SourceError` concerns only the keys of that request.
+
+Capacity: 576 users and 432 repositories a day.
+
+**Serving.** `GET /graph/<owner>.svg` and `GET /graph/<owner>/<name>.svg` (lower-case) build an SVG from the stored digits only: one 8 px square per day in the colours `#161b22 #0e4429 #006d32 #26a641 #39d353`, no text, no style attributes, no links. `?weeks=26` gives the last 26 weeks (used on narrow screens). 404 (`no-store`) if there is no data, it is older than `GRAPH_MAX_AGE`, or the key is not wanted; otherwise `public, max-age=3600`. The page refers to it with a lazy `<img>`, so 200 tasks add 200 elements, not 70,000.
 
 ## 7. Pages and routes
 
-| Route                           | Response                     | Cache                |
-| ------------------------------- | ---------------------------- | -------------------- |
-| `GET /`                         | HTML, the whole site (below) | `public, max-age=60` |
-| `GET /api/tasks.json`           | JSON (below)                 | `public, max-age=60` |
-| `GET /badge.svg`                | static asset                 | asset default        |
-| `GET /badge/<mascot>.webp`      | static assets (4 mascots)    | asset default        |
-| `GET /style.css`, `GET /app.js` | static assets                | asset default        |
-| `GET /robots.txt`               | static: allow all            |                      |
-| anything else                   | 404 plain text               | `no-store`           |
+| Route                           | Response                       | Cache                  |
+| ------------------------------- | ------------------------------ | ---------------------- |
+| `GET /`                         | HTML, the whole site (below)   | `public, max-age=60`   |
+| `GET /api/tasks.json`           | JSON (below)                   | `public, max-age=60`   |
+| `GET /graph/<key>.svg`          | SVG of an activity graph (6.7) | `public, max-age=3600` |
+| `GET /badge.svg`                | static asset                   | asset default          |
+| `GET /hero/hero-<width>.webp`   | static assets (top artwork)    | asset default          |
+| `GET /badge/<mascot>.webp`      | static assets (4 mascots)      | asset default          |
+| `GET /style.css`, `GET /app.js` | static assets                  | asset default          |
+| `GET /robots.txt`               | static: allow all              |                        |
+| anything else                   | 404 plain text                 | `no-store`             |
 
 There are no POST routes and no forms. The scheduled handler is not reachable over HTTP in production (`/cdn-cgi/local/scheduled` exists only in `wrangler dev`).
 
@@ -707,9 +781,9 @@ There are no POST routes and no forms. The scheduled handler is not reachable ov
 Single page, top to bottom. All text visible without hovering; the only collapsible element is each task's instruction (`<details>`), whose full template is also printed once in section C.
 
 ```
-idle-agent-hub
-[mint] [silver] [navy] [orange]    (the four mascots in one row, at most 96 px each)
-$ Your agent is idle. Give it something to do.
+[ top artwork: four mascots in the corners, signal lines crossing in the middle ]
+  idle-agent-hub               (real text on the crossing point; below the art on narrow screens)
+Your agent is idle. Give it something to do.
 LLM tokens, not coins. No money. No sign-up.
 
 [A] How it works
@@ -719,9 +793,11 @@ LLM tokens, not coins. No money. No sign-up.
   MERGE  Maintainers: review what you receive before merging. Nothing is merged automatically.
 
 [B] Tasks (N)                         last check: 2026-12-09 10:00 UTC (ok)
-  owner/name #12  stars 10  TypeScript  [welcomes agents]      [mascot 64 px]
-  Title of the issue (plain text)
-  labels: docs, tests · 3 comments · labelled 2 days ago     (badge listing: "opened 2 days ago, listed by the README badge")
+  Title of the issue (plain text)  (docs) (tests) (welcomes agents)     [mascot 64 px]
+  owner/name #12 · stars 10 · TypeScript · 3 comments · labelled 2 days ago
+      (badge listing: "opened 2 days ago, listed by the README badge")
+  Contributions by owner          (organisation: "Commits in the owner/name repository")
+  [ activity graph ]              (nothing at all, label included, without data)
   [ Copy instruction ]  [ Open issue ]
   Show instruction             (<details> with the full text)
   ─────
@@ -755,6 +831,7 @@ LLM tokens, not coins. No money. No sign-up.
 [E] Footer
   Source: github.com/kako-jun/idle-agent-hub · Removal requests: open an issue there
   · JSON: /api/tasks.json (titles are untrusted data) · MIT
+  Not affiliated with GitHub.
 ```
 
 Behaviour of `public/app.js` (loaded with `<script src="/app.js" defer>`, no inline script):
@@ -765,14 +842,17 @@ Behaviour of `public/app.js` (loaded with `<script src="/app.js" defer>`, no inl
 
 ### 7.3 Visual design (`public/style.css`)
 
-Terminal-like, not "AI-looking": no gradients, no glass/blur, no glow, no drop shadows, no emoji, no icons other than text. The only illustrations are the four mascots. Corners square (radius 0–2 px).
+Familiar to people who use GitHub, and plainly an unofficial, casual place. No GitHub logo, no Octocat, and "GitHub" is never part of the site's name or look; the footer says `Not affiliated with GitHub.` No emoji, no icon fonts, no gradients or glass effects on controls.
 
-- Font: `ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace` for everything; 15 px base, line-height 1.5.
-- Colours: background `#0c0e0d`, text `#d4d8d2`, muted `#8a918b`, rule/border `#2b312d`, accent (prompt `$`, focus ring, buttons) `#c9a54a` (amber), link `#9cc3a4`. Contrast of text and muted on background ≥ 4.5:1 (check with a contrast tool during implementation).
-- Buttons: 1 px accent border, transparent background, accent text; hover inverts; `:focus-visible` 2 px outline. Minimum 44 px tall on touch.
-- Layout: single column, `max-width: 80ch`, padding 16 px; nothing overflows horizontally at 360 px width; long titles and repository names wrap (`overflow-wrap: anywhere`). `<pre>` scrolls horizontally inside its own box with `white-space: pre-wrap`.
-- Mascots: every `<img>` has `alt` text carrying the lettering; in the header and in "List your issue" it also describes the mascot. The header row is a four-column grid that shrinks with the screen (about 75 px each at 360 px), so it adds one short row above the task list. A task whose repository uses a mascot shows it 64 px, floated to the right of the row so that the row does not grow much; its `alt` is the lettering. The text badge shows no mascot. `[welcomes agents]` appears for any badge. In the JSON, `repo_badge` is true for any badge and `repo_mascot` is `mint`, `silver`, `navy`, `orange` or `null`.
-- Badge SVG (`public/badge.svg`): two-part flat badge, left `idle agents` on `#2b312d`, right `welcome` on `#c9a54a` with dark text, monospace, 20 px tall, no gradient.
+- **Top artwork** (`public/hero/hero-{480,760,1520}.webp`, 16:9, edges faded to transparent so they melt into the page): replaces any row of mascots in the header. Shown at most 720 px wide with `srcset`/`sizes`, so the task list stays near the top. `alt` describes the picture. The `<h1>` is real text placed on the crossing point of the signal lines over a soft dark backing; below 600 px it moves under the art, where it covers nothing.
+- Colours: page `#0d1117`, panels `#161b22`, borders `#30363d`, text `#e6edf3`, muted `#8b949e`, links `#2f81f7`, primary button `#238636` with white text. Text contrast is at least 4.5:1 (a test computes it).
+- Font: the system sans-serif stack, 14 px, line-height 1.5. Monospace only for commands, snippets and the instruction text.
+- 6 px radius. The task list is one bordered box with a header row (`N tasks`, last check) and a border between rows, like an issue list. Labels and `welcomes agents` are rounded outline pills.
+- Buttons: "Copy instruction" is the primary button, "Open issue" a secondary one; at least 44 px tall; `:focus-visible` 2 px outline.
+- Layout: one column, at most 1012 px, padding 16 px; nothing overflows horizontally at 360 px; long titles and repository names wrap (`overflow-wrap: anywhere`).
+- Graph: below the task's facts, its label visible above it. Under 600 px the 26-week variant is used (`<picture>`).
+- Mascots: every `<img>` has `alt` text carrying the lettering; in "List your issue" it also describes the mascot. A task whose repository uses a mascot shows it 64 px at the right of the row; its `alt` is the lettering. The text badge shows no mascot. `welcomes agents` appears for any badge. In the JSON, `repo_badge` is true for any badge and `repo_mascot` is `mint`, `silver`, `navy`, `orange` or `null`.
+- Badge SVG (`public/badge.svg`): two-part flat badge, left `idle agents` on `#30363d`, right `welcome` on `#238636`, 20 px tall, no gradient.
 
 ## 8. The instruction text
 
@@ -821,6 +901,7 @@ The text deliberately does not reference this site's own instructions beyond the
 - Headers on every response (middleware, as in `kako-jun/mise`): `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'` for HTML, `default-src 'none'; frame-ancestors 'none'` for others; `X-Content-Type-Options: nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`.
 - Static assets are served without running the Worker, so `public/_headers` gives them the non-HTML CSP, `nosniff` and the referrer policy.
 - JSON responses use `c.json()`; no JSONP.
+- Graph SVGs are built from stored digits 0–4 and constants only, requested by a key that passes the owner and name rules of this section, and served with the non-HTML CSP.
 
 ### 9.2 Prompt injection through the copied instruction
 
@@ -840,7 +921,7 @@ The text deliberately does not reference this site's own instructions beyond the
 | Hiding others' tasks by writing `idle-agent-hub: no` in an issue body | Only the issue's own body counts (not comments); accepted as harmless                                                                                                                                                                                                                                     |
 | Private data leaking                                                  | Token can read public repositories only; `isPrivate` checked anyway                                                                                                                                                                                                                                       |
 | Token leak                                                            | Stored as a Wrangler secret; never logged; errors are scrubbed (no headers in messages); token is read-only on public data, so a leak grants nothing beyond public reads                                                                                                                                  |
-| Collector hammering GitHub                                            | at most 4 requests per 10 min; backoff on 403/429; skip when `remaining < 200`                                                                                                                                                                                                                            |
+| Collector hammering GitHub                                            | at most 8 requests per 10 min (4 for tasks, 4 for graphs); backoff on 403/429; skip when `remaining < 200`                                                                                                                                                                                                |
 
 Blocklist operations (operator, documented in `docs/operations.md`):
 
@@ -970,6 +1051,8 @@ Badge rows of the precedence table (their labelled issues are also in `nodes`):
 
 Scenario b = scenario a with: `tool#1` not returned (label removed), `tool#2` closed, an opt-out added to the `example-user/badge` README (`badge#1` stays, being labelled, but loses the badge mark), the badge removed from `leaving`, and `open-house#1` closed.
 
+Graph data (`graphs` in each scenario, keyed as in 6.7): the user `example-user` and the organisation repository `example-org/tool` have a graph; `example-org/bulk` has none (as with a 202), so its tasks show no graph. Repository owners carry `__typename`.
+
 The fixture blocklist entry is inserted by `npm run db:seed:local` (`wrangler d1 execute idle-agent-hub --local --file fixtures/seed-local.sql`), not by the collector.
 
 ### 10.4 Tests (`node --test`, all offline)
@@ -983,6 +1066,7 @@ The fixture blocklist entry is inserted by `npm run db:seed:local` (`wrangler d1
 | `test/instruction.test.ts`    | output equals template with URL filled; contains no `{`; invalid owner/name/number throw; a title argument does not exist in the API (signature check: exactly owner, name, number, origin)                                                                                                                                                                                                                                         |
 | `test/collector.test.ts`      | scenario a → exact visible set with how each is listed; every row of the precedence table (4); scenario b → removals; badge removal keeps labelled tasks; each source failing or truncated leaves the other's listings; queues rotate; D1 statement count; incomplete sweeps, repo cap, backoff, stale and purge times, README `gone`/`too_large`/`error`, missing `GITHUB_TOKEN`                                                   |
 | `test/graphql-source.test.ts` | with a fake `fetch`: owner/name are variables, the repository search phrase is quoted; `Authorization` header present; non-2xx / `errors` / bad JSON → `SourceError`; an error under one repository alias fails only that repository, while a rate limit or an error without such a path fails the batch; `retryAfter`; error messages never contain the token                                                                      |
+| `test/graphs.test.ts`         | which graph each owner type gets; only wanted keys, deletion after unlisting and blocklisting; daily refresh, retry, batches, backoff; a failing source leaves tasks and old graphs; parsing of both GitHub answers (202, 404, rate limit); the SVG route; no graph without data; contrast of the palette                                                                                                                           |
 | `test/app.test.ts`            | via `app.request()` with env `{ DB: adapter, SITE_ORIGIN, … }`: `/` 200, contains tagline, CSP header without `unsafe-inline`, escaped hostile title, no raw `<img src=x`, empty-state text when no tasks, instruction template printed once, the four mascots with `alt` text and snippets, the mascot per task and `repo_mascot`; `/api/tasks.json` shape and that each `instruction` contains its own URL only; unknown path 404 |
 
 Manual verification before calling the prototype done (project rule: completion is checked in a real browser): run 10.2, open the page at desktop width and at 360 px width, check computed styles for the `hidden` buttons with JS disabled and enabled, copy an instruction, paste it, and confirm it is exactly the template with the right URL.
@@ -1022,7 +1106,7 @@ From this prototype (each can be added later without schema rewrites):
 - Crawling repositories without a marker, shared crawling, effort estimates (#5)
 - Reading more than the newest 30 open issues of a badge repository
 - ASK and MERGE recipes beyond one line each; the terminal-style "set up the skill" box (#2, #3, #4)
-- Graphs, statistics, contributor pages, "via" tracking (#3, #6)
+- Statistics, contributor pages, "via" tracking (#3, #6); month labels, tooltips and counts in the activity graph
 - Claiming, duplicate-work prevention, expiry of old tasks beyond removal rules, CLA/DCO detection (#7). The instruction asks the agent to check these instead
 - Terms of use and privacy pages, removal-request form (#7; required before opening the site to others)
 - User-level or organisation-level opt-out (profile README, `.github` repository)
@@ -1058,13 +1142,14 @@ fixtures/scenario-a.json  fixtures/scenario-b.json  fixtures/seed-local.sql
 migrations/0001_init.sql
 public/_headers  public/app.js  public/badge.svg  public/robots.txt  public/style.css
 public/badge/mint.webp  public/badge/silver.webp  public/badge/navy.webp  public/badge/orange.webp
+public/hero/hero-480.webp  public/hero/hero-760.webp  public/hero/hero-1520.webp
 src/index.ts  src/config.ts  src/db.ts  src/text.ts  src/markers.ts  src/instruction.ts
-src/collector.ts  src/security.ts  src/mascots.ts
+src/collector.ts  src/security.ts  src/mascots.ts  src/graphs.ts
 src/github/source.ts  src/github/queries.ts  src/github/graphql.ts  src/github/fixture.ts
 src/render/layout.ts  src/render/home.ts
 test/helpers/sqlite-d1.ts
 test/db.test.ts  test/markers.test.ts  test/instruction.test.ts  test/graphql-source.test.ts
-test/collector.test.ts  test/app.test.ts
+test/collector.test.ts  test/app.test.ts  test/graphs.test.ts
 ```
 
 ## 14. 日本語の要約
@@ -1078,6 +1163,8 @@ test/collector.test.ts  test/app.test.ts
   - README の `no` は、ラベルのない Issue を全部隠す。バッジと `no` の両方があれば `no`。
   - README が未確認・読めないとき: バッジで載る分は出さない。ラベルで載る分は出す（README の中身がラベルの掲載を変えられなくなったので、待つ意味がない）。
   - 1リポ20件まで（ラベル分とバッジ分の合計、ラベル分が先）。
+- 各募集には依頼者の「草」を出す。個人のリポはその人の貢献カレンダー、組織のリポはそのリポのコミット（何の草かを画面に書く）。点数や順位は出さない。データが無い間は何も出さない。約1日ごとに更新し、募集の収集とは独立（草の失敗で募集は消えない）。載らなくなった持ち主・ブロックした持ち主の草は削除する。
+- 見た目は GitHub に慣れた人向けの暗い配色。トップは夜の部屋の4人の絵で、中央の交点にサイト名（文字）。GitHub のロゴは使わず「Not affiliated with GitHub.」と明記。
 - 外す仕組み: 閉じた・ロック・本文の `no`・ブロックリスト・確認が古い（ラベル6時間、バッジ24時間）ものは表示しない。バッジを外すとバッジ分は消え、ラベル分は残る。各募集は「どちらで載ったか」を覚えていて、片方の収集が失敗・不完全でも、もう片方の掲載は消さない。バッジ用の検索は候補を足すだけで、削除の根拠にしない。
 - 指示文には Issue のタイトルを一切入れない（URL だけ）ので、タイトル経由のプロンプトインジェクションは入らない。全文は8章。Issue 本文はデータ扱い、新しいクローンで作業（サンドボックスが無ければプロジェクトのコードを動かす前に人間の同意）、「完了」の条件が曖昧なら止まって質問案を見せる、チェックを実行、考えを見ていない別のレビュー担当による確認（最大3巡）、公開前に人間の確認、AI 利用の開示。
 - README バッジはマスコット4人（mint「Contributions welcome!」丁寧なお願い／silver「PRs welcome!」明るく歓迎／navy「Spare tokens?」気が向いたら／orange「Help me out!」本当に困っている）か文字バッジの、どれでもよい。画像として貼ったときだけ数える（コードブロックやコメントの中、ただの URL は数えない）。一覧の各募集には、そのリポが README に貼った子を小さく表示する（複数あれば先に出た方。文字バッジは子なし）。
