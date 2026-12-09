@@ -251,6 +251,19 @@ test('every result failing shrinks the page, and a lone one is then skipped', as
   assert.equal(state(db).cursor, '1')
 })
 
+test('every page of a sweep records its own skipped results', async () => {
+  const db = createTestDb()
+  const nodes = Array.from({ length: 50 }, (_, i) => issue({ id: i + 1 }))
+  const github = forbidding(nodes, (index) => index === 3 || index === 30)
+  const source = new FakeSource()
+  source.searchPage = (after, first) => github.searchPage(after, first)
+
+  for (let i = 1; i <= 2; i++) {
+    const run = await runCollector(db, source, at(i * 10 * MINUTE))
+    assert.match(run.detail, /skipped 1 unreadable search result/, `page ${i}`)
+  }
+})
+
 test('a stored task is deleted at once when it is rejected, even mid-sweep', async () => {
   const patches: Record<string, unknown>[] = [
     { state: 'CLOSED' },

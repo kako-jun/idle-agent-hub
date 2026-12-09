@@ -194,7 +194,7 @@ async function labelStage(context: Context, blocklist: BlockEntry[]): Promise<vo
 
   seen += page.nodes.length
   // A result that GitHub could not give: any stored task may be the one.
-  skipped ||= noteSkipped(context, 'search', page)
+  skipped = noteSkipped(context, 'search', page) || skipped
   let nextCursor: string | null = null
   let complete = false
   if (page.hasNextPage && page.endCursor !== null && seen < SEARCH_CAP) {
