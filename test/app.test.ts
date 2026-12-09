@@ -5,6 +5,7 @@ import { homePage } from '../src/render/home.ts'
 import type { VisibleTask } from '../src/db.ts'
 import { app } from '../src/index.ts'
 import { buildInstruction, publicTemplate } from '../src/instruction.ts'
+import { hasOptOut } from '../src/markers.ts'
 import {
   BADGE_README,
   FakeSource,
@@ -414,6 +415,14 @@ test('/terms is a page in the site style, linked from the footer, with working l
     if (path === '/style.css') continue
     assert.equal((await app.request(path, {}, env())).status, 200, path)
   }
+
+  assert.ok(body.includes(`<code>${LABEL}</code>`))
+  assert.ok(hasOptOut('idle-agent-hub: no'))
+  assert.ok(!hasOptOut('idle-agent-hub: yes'))
+  assert.ok(body.includes('contribution calendar'))
+
+  assert.equal((await app.request('/terms/', {}, env())).status, 404)
+  assert.equal((await app.request('/terms', { method: 'HEAD' }, env())).status, 200)
 
   const home = await (await app.request('/', {}, env())).text()
   assert.match(home, /<a href="\/terms">Terms &amp; privacy<\/a>/)

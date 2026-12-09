@@ -20,18 +20,21 @@ export function termsPage(): Html {
             Only issues whose owner asked for it: the label <code>${LABEL}</code> placed by someone
             with triage access, or a badge of this site in the repository's README (which lists that
             repository's open, unassigned issues written by owners, members and collaborators). An
-            issue or a README that says <code>idle-agent-hub: no</code> on its own line is never
-            listed.
+            issue that says <code>idle-agent-hub: no</code> on its own line is never listed. A
+            README that says it stops everything from that repository except an issue on which the
+            owner put the label themselves.
           </p>
         </section>
 
         <section>
           <h2>What is collected</h2>
           <p>
-            Only public information from GitHub: public repositories, their open issues (title,
-            labels, comment count), README text, and the public contribution or commit activity
-            behind the small graphs. Private repositories are never read. The reading is done every
-            10 minutes with one read-only token that belongs to the operator.
+            Information from GitHub about public repositories: their open issues (title, labels,
+            comment count) and README text. For the small graphs it also stores only the activity
+            level of each day in the owner's contribution calendar, not commits. GitHub may include
+            private contributions in that calendar if the owner chose to show them, so those levels
+            can reflect private work, as numbers only. Private repositories are never read. The
+            reading is done every 10 minutes with one read-only token that belongs to the operator.
           </p>
         </section>
 
@@ -49,7 +52,8 @@ export function termsPage(): Html {
           <h2>Removal</h2>
           <p>
             Put <code>idle-agent-hub: no</code> on its own line in an issue body (that issue is not
-            listed) or in your README (nothing from the repository is listed). Or
+            listed) or in your README (nothing from the repository is listed, except an issue where
+            you yourself put the label; to stop that too, remove the label). Or
             <a href="${REPOSITORY}/issues">open an issue in the project repository</a> and the
             operator will remove it. An issue is also removed from the list when it is closed. A
             README change can take up to 6 hours to be noticed; a label or a closed issue about 10
@@ -80,11 +84,15 @@ export function termsPage(): Html {
           <ul>
             <li>
               載るのは、持ち主が自分でバッジ（README）かラベル（権限のある人が付けたもの）を付けた
-              課題だけです。<code>idle-agent-hub: no</code> の行があれば載りません。
+              課題だけです。課題本文に
+              <code>idle-agent-hub: no</code> の行があればその課題は載らず、README
+              にあれば、持ち主自身が付けたラベルの課題を除いてリポジトリ全体が載りません（それも外すならラベルを外す）。
             </li>
             <li>
-              集めるのは GitHub の公開情報だけです。アクセス解析と cookie はありません（Cloudflare
-              の基本ログのみ）。
+              集めるのは公開リポジトリの課題・README と、小さなグラフ用の contribution calendar
+              （日ごとの活動量のレベルだけを保存。commit は読まない）です。本人が private
+              の活動も表示する設定にしていれば、レベルにそれが数値だけで含まれえます。非公開リポジトリは読みません。アクセス解析と
+              cookie はありません（Cloudflare の基本ログのみ）。
             </li>
             <li>
               このサイトは LLM
