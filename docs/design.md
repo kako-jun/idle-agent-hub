@@ -142,7 +142,7 @@ Opt-out line, visible or hidden in an HTML comment (both count; a line inside a 
 
 ### 4.1 Exact matching rules (`src/markers.ts`)
 
-- Opt-out: `/^[ \t>*-]*(?:<!--\s*)?idle-agent-hub\s*:\s*no(?![a-z0-9])/im` against raw markdown (issue `body`, README `text`). Case-insensitive; must start its own line (list and quote prefixes allowed); `idle-agent-hub: nothing`, `idle-agent-hub: now` and a mention in the middle of a sentence do not match.
+- Opt-out: `/^[ \t>*-]*(?:<!--\s*)?idle-agent-hub\s*:\s*no(?![a-z0-9])/im` against raw markdown (issue `body`, README `text`), after dropping a leading byte order mark. Case-insensitive; must start its own line (list and quote prefixes allowed); `idle-agent-hub: nothing`, `idle-agent-hub: now` and a mention in the middle of a sentence do not match.
 - Badge: the README text contains `` `${SITE_ORIGIN host}/badge.svg` `` (case-insensitive substring, scheme optional). With the default domain: `idle-agent-hub.llll-ll.com/badge.svg`.
 - Label: exact name `idle-agent-welcome`, compared case-insensitively (GitHub label names are case-insensitive).
 

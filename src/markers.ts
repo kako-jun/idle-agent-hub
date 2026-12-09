@@ -6,7 +6,8 @@ const OPT_OUT = /^[ \t>*-]*(?:<!--\s*)?idle-agent-hub\s*:\s*no(?![a-z0-9])/im
 const MAINTAINER_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
 
 export function hasOptOut(markdown: string): boolean {
-  return OPT_OUT.test(markdown)
+  // A byte order mark would otherwise hide a marker on the first line.
+  return OPT_OUT.test(markdown.replace(/^\uFEFF/, ''))
 }
 
 export function hasBadge(markdown: string, siteOrigin: string): boolean {

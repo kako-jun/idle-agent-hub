@@ -1,0 +1,226 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { BlockEntry } from '../src/db.ts'
+import {
+  decideAuthority,
+  evaluateIssue,
+  findMarkerEvent,
+  hasBadge,
+  hasOptOut,
+} from '../src/markers.ts'
+import { isOwner, isPositiveInt, isRepoName, sanitizeText } from '../src/text.ts'
+import { issue, labeled, ORIGIN, unlabeled, type IssueSpec } from './helpers/data.ts'
+
+const evaluate = (spec: Omit<IssueSpec, 'id'> = {}, blocklist: BlockEntry[] = []) =>
+  evaluateIssue(issue({ id: 5, ...spec }), blocklist, new Map())
+
+const reason = (result: ReturnType<typeof evaluate>) =>
+  'reject' in result ? result.reject : 'accepted'
+
+function authority(events: unknown[], association = 'NONE', author: string | null = 'reporter') {
+  const result = decideAuthority(findMarkerEvent(events), author, association)
+  return 'accept' in result ? result.accept : result.reject
+}
+
+test('4.2: no label event', () => {
+  assert.equal(authority([]), 'no_label_event')
+  assert.equal(authority([labeled('m', 'User', 'bug')]), 'no_label_event')
+  assert.equal(authority([labeled('m'), unlabeled()]), 'no_label_event')
+})
+
+test('4.2: ghost actor and non-User actors', () => {
+  assert.equal(authority([labeled(null)]), 'unknown_actor')
+  for (const type of ['Bot', 'Mannequin', 'App', 'Organization']) {
+    assert.equal(authority([labeled('x', type)], 'OWNER'), 'bot_actor', type)
+  }
+})
+
+test('4.2: labelled by someone other than the author', () => {
+  assert.equal(authority([labeled('maintainer-a')]), 'labeled_by_other')
+})
+
+test('4.2: self-labelled counts only for OWNER, MEMBER, COLLABORATOR', () => {
+  for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
+    assert.equal(
+      authority([labeled('reporter')], association),
+      'labeled_by_maintainer_author',
+      association,
+    )
+  }
+  for (const association of ['CONTRIBUTOR', 'NONE', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', '']) {
+    assert.equal(
+      authority([labeled('reporter')], association),
+      'self_labeled_non_maintainer',
+      association,
+    )
+  }
+  // Login case must not turn a self-label into "someone else".
+  assert.equal(authority([labeled('Reporter')]), 'self_labeled_non_maintainer')
+})
+
+test('the latest standing label event decides', () => {
+  const readded = [labeled('drive-by'), unlabeled(), labeled('maintainer-a')]
+  assert.equal(findMarkerEvent(readded)?.actor?.login, 'maintainer-a')
+  // A later self-label by an outsider must not inherit the earlier maintainer label.
+  assert.equal(
+    authority([labeled('maintainer-a'), unlabeled(), labeled('reporter')]),
+    'self_labeled_non_maintainer',
+  )
+  // Removing another label does not cancel ours.
+  assert.equal(authority([labeled('maintainer-a'), unlabeled('bug')]), 'labeled_by_other')
+})
+
+test('the label name is compared without case', () => {
+  assert.equal(authority([labeled('m', 'User', 'Idle-Agent-Welcome')]), 'labeled_by_other')
+  assert.equal(authority([labeled('m'), unlabeled('IDLE-AGENT-WELCOME')]), 'no_label_event')
+  const result = evaluate({
+    patch: { labels: { nodes: [{ name: 'IDLE-agent-welcome' }, { name: 'docs' }] } },
+  })
+  assert.ok('accept' in result)
+  assert.equal(result.accept.task.labels_json, '["docs"]')
+})
+
+test('opt-out: positives', () => {
+  for (const text of [
+    'idle-agent-hub: no',
+    'IDLE-AGENT-HUB:no',
+    '- idle-agent-hub: no',
+    '> idle-agent-hub: no',
+    '* idle-agent-hub : no',
+    '<!-- idle-agent-hub: no -->',
+    '<!--idle-agent-hub:no-->',
+    '# Title\r\n\r\nidle-agent-hub: no\r\n',
+    '```\nidle-agent-hub: no\n```',
+  ]) {
+    assert.ok(hasOptOut(text), JSON.stringify(text))
+  }
+})
+
+test('opt-out: a byte order mark before the first line does not defeat it', () => {
+  assert.ok(hasOptOut('\uFEFFidle-agent-hub: no\n'))
+})
+
+test('opt-out: negatives', () => {
+  for (const text of [
+    'idle-agent-hub: nothing',
+    'idle-agent-hub: now',
+    'idle-agent-hub: no2',
+    'idle-agent-hub: yes',
+    'Write idle-agent-hub: no to opt out.',
+    '| marker | `idle-agent-hub: no` |',
+    '',
+  ]) {
+    assert.ok(!hasOptOut(text), JSON.stringify(text))
+  }
+})
+
+test('badge detection follows SITE_ORIGIN host', () => {
+  assert.ok(hasBadge(`![x](${ORIGIN}/badge.svg)`, ORIGIN))
+  assert.ok(hasBadge('<img src="//Idle-Agent-Hub.llll-ll.com/Badge.svg">', ORIGIN))
+  assert.ok(hasBadge('idle-agent-hub.llll-ll.com/badge.svg', ORIGIN))
+  assert.ok(!hasBadge('https://example.com/badge.svg', ORIGIN))
+  assert.ok(!hasBadge(`![x](${ORIGIN}/other.svg)`, ORIGIN))
+  assert.ok(hasBadge('http://localhost:8787/badge.svg', 'http://localhost:8787'))
+})
+
+test('owner, name and number validation', () => {
+  for (const owner of ['a', 'Example-Org', 'a'.repeat(39)]) assert.ok(isOwner(owner), owner)
+  for (const owner of ['', '-a', 'a_b', 'a/b', 'a.b', 'a'.repeat(40), 'a\n', 'a b', 5, null]) {
+    assert.ok(!isOwner(owner), String(owner))
+  }
+  for (const name of ['a', '.github', 'a_b.c-d', 'a'.repeat(100)]) assert.ok(isRepoName(name), name)
+  for (const name of ['', '.', '..', 'a/b', 'a#1', 'a?x', 'a\n', 'a'.repeat(101), null]) {
+    assert.ok(!isRepoName(name), String(name))
+  }
+  assert.ok(isPositiveInt(1))
+  for (const n of [0, -1, 1.5, NaN, Infinity, 2 ** 53, '1']) assert.ok(!isPositiveInt(n), `${n}`)
+})
+
+test('sanitizeText removes control, bidi and zero-width characters', () => {
+  const hidden = [
+    0x00, 0x07, 0x1b, 0x1f, 0x7f, 0x85, 0x9f, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a,
+    0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0xfeff,
+  ]
+  for (const code of hidden) {
+    assert.equal(sanitizeText(`a${String.fromCharCode(code)}b`, 10), 'ab', code.toString(16))
+  }
+  assert.equal(sanitizeText('  a\n\tb\r\n   c  ', 50), 'a b c')
+})
+
+test('sanitizeText truncates without splitting a character', () => {
+  assert.equal(sanitizeText('abcdef', 3), 'abc')
+  assert.equal(sanitizeText('ab😀cd', 3), 'ab😀')
+})
+
+test('stored display fields are sanitised, truncated and limited', () => {
+  const labels = ['idle-agent-welcome', '‮', 'x'.repeat(60), ...'abcdefghij']
+  const result = evaluate({
+    patch: { title: 'T'.repeat(400), labels: { nodes: labels.map((name) => ({ name })) } },
+    repo: { primaryLanguage: { name: 'L'.repeat(50) } },
+  })
+  assert.ok('accept' in result)
+  const stored = JSON.parse(result.accept.task.labels_json) as string[]
+  assert.equal(result.accept.task.title.length, 300)
+  assert.equal(stored.length, 8)
+  assert.equal(stored[0], 'x'.repeat(50))
+  assert.equal(result.accept.repo.primary_language?.length, 40)
+})
+
+test('every gate rejects with the issue id, so that a stored task is deleted', () => {
+  const cases: [Omit<IssueSpec, 'id'>, string][] = [
+    [{ patch: { state: 'CLOSED' } }, 'closed'],
+    [{ patch: { locked: true } }, 'locked'],
+    [{ patch: { labels: { nodes: [] } } }, 'label_missing'],
+    [{ repo: { isPrivate: true } }, 'private'],
+    [{ repo: { isArchived: true } }, 'archived'],
+    [{ repo: { isDisabled: true } }, 'disabled'],
+    [{ patch: { body: 'x\n<!-- idle-agent-hub: no -->' } }, 'issue_opt_out'],
+  ]
+  for (const [spec, expected] of cases) {
+    assert.deepEqual(evaluate(spec), { reject: expected, issueId: 5 })
+  }
+})
+
+test('blocklist rejects by owner, repo and issue', () => {
+  const entries: BlockEntry[] = [
+    { kind: 'owner', value: 'example-org' },
+    { kind: 'repo', value: 'example-org/tool' },
+    { kind: 'issue', value: 'example-org/tool#5' },
+  ]
+  for (const entry of entries) {
+    assert.equal(reason(evaluate({ owner: 'Example-Org' }, [entry])), 'blocked', entry.kind)
+  }
+  assert.equal(reason(evaluate({}, [{ kind: 'issue', value: 'example-org/tool#6' }])), 'accepted')
+})
+
+test('hostile or malformed node values are rejected as malformed', () => {
+  const cases: Omit<IssueSpec, 'id'>[] = [
+    { owner: 'evil/../x' },
+    { name: '..' },
+    { name: 'a"><script>' },
+    { number: -1 },
+    { repoId: 1.5 },
+    { patch: { title: null } },
+    { patch: { body: 42 } },
+    { patch: { labels: null } },
+    { patch: { labels: { nodes: [null] } } },
+    { patch: { timelineItems: {} } },
+    { patch: { author: 'reporter' } },
+    { patch: { createdAt: 'soon' } },
+    { repo: { owner: null } },
+    { repo: { isPrivate: 'false' } },
+  ]
+  for (const spec of cases) assert.equal(reason(evaluate(spec)), 'malformed', JSON.stringify(spec))
+  for (const node of [null, 3, [], {}, { __typename: 'PullRequest', databaseId: 1 }]) {
+    assert.ok('reject' in evaluateIssue(node, [], new Map()), JSON.stringify(node))
+  }
+})
+
+test('repo cap: 20 per repository, an issue seen twice counts once', () => {
+  const sweep = new Map<number, Set<number>>()
+  const run = (id: number) => reason(evaluateIssue(issue({ id }), [], sweep))
+  for (let id = 1; id <= 20; id++) assert.equal(run(id), 'accepted')
+  assert.equal(run(21), 'repo_cap')
+  assert.equal(run(20), 'accepted')
+  assert.equal(reason(evaluateIssue(issue({ id: 22, repoId: 2 }), [], sweep)), 'accepted')
+})
