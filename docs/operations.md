@@ -89,4 +89,6 @@ keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
 5. Wait up to 15 minutes for the cron trigger to propagate, then check the collector runs.
 6. Optional: connect Workers Builds to the repository so that merges to `main` deploy. Migrations
    stay manual.
-7. Before announcing the site to others, settle issue #7 (terms, removal contact, abuse).
+7. Terms, privacy and the removal contact are on `/terms` (issue #7, decided). The stop condition
+   written there (three months without growth, or abuse that cannot be managed: stop the list and
+   show a static notice) is the owner's to act on.

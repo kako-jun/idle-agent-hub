@@ -10,6 +10,7 @@ import { graphSvg, readGraph, runGraphCollector } from './graphs.ts'
 import { buildInstruction, publicTemplate } from './instruction.ts'
 import { homePage } from './render/home.ts'
 import { notFoundPage } from './render/not-found.ts'
+import { termsPage } from './render/terms.ts'
 import { securityHeaders } from './security.ts'
 import { iso, isOwner, isRepoName, issueUrl } from './text.ts'
 
@@ -43,6 +44,11 @@ app.get('/', async (c) => {
   })
   c.header('Cache-Control', CACHE)
   return c.html(page)
+})
+
+app.get('/terms', (c) => {
+  c.header('Cache-Control', CACHE)
+  return c.html(termsPage())
 })
 
 app.get('/api/tasks.json', async (c) => {

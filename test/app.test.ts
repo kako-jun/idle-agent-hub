@@ -5,6 +5,7 @@ import { homePage } from '../src/render/home.ts'
 import type { VisibleTask } from '../src/db.ts'
 import { app } from '../src/index.ts'
 import { buildInstruction, publicTemplate } from '../src/instruction.ts'
+import { hasOptOut } from '../src/markers.ts'
 import {
   BADGE_README,
   FakeSource,
@@ -385,4 +386,46 @@ test('app.js: a refused copy selects the instruction, and the late toggle keeps 
   assert.equal(writes, 1)
   assert.ok(details.open)
   assert.match(status.textContent, /^Copy failed/)
+})
+
+test('/terms is a page in the site style, linked from the footer, with working links', async () => {
+  const response = await app.request('/terms', {}, env())
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('Content-Type')!, /^text\/html/)
+  assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP)
+  const body = await response.text()
+  assert.match(body, /<link rel="stylesheet" href="\/style.css" \/>/)
+  assert.ok(!body.includes('<script'))
+  for (const fact of [
+    'idle-agent-hub: no',
+    'no analytics, no cookies',
+    'Cloudflare',
+    'isolated environment',
+    'no warranty',
+    'three months',
+    'https://github.com/kako-jun/idle-agent-hub/issues',
+  ]) {
+    assert.ok(body.toLowerCase().includes(fact.toLowerCase()), fact)
+  }
+  // Every in-page anchor has a target, every site-relative link is a page this app serves.
+  for (const [, id] of body.matchAll(/href="#([^"]+)"/g)) {
+    assert.ok(body.includes(`id="${id}"`), `#${id}`)
+  }
+  for (const [, path] of body.matchAll(/href="(\/[^"]*)"/g)) {
+    if (path === '/style.css') continue
+    assert.equal((await app.request(path, {}, env())).status, 200, path)
+  }
+
+  assert.ok(body.includes(`<code>${LABEL}</code>`))
+  assert.ok(hasOptOut('idle-agent-hub: no'))
+  assert.ok(!hasOptOut('idle-agent-hub: yes'))
+  assert.ok(body.includes('contribution calendar'))
+
+  assert.equal((await app.request('/terms/', {}, env())).status, 404)
+  assert.equal((await app.request('/terms', { method: 'HEAD' }, env())).status, 200)
+
+  const home = await (await app.request('/', {}, env())).text()
+  assert.match(home, /<a href="\/terms">Terms &amp; privacy<\/a>/)
+  assert.match(home, /never holds your keys/)
+  assert.match(home, /isolated environment/)
 })
