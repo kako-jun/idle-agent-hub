@@ -78,7 +78,7 @@ A row left as `error` / `unfinished` means the run was killed (for example by th
 run had already saved stays, and the next run does not repeat the same work for ever; if such rows
 keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
 
-## Deployment (steps 1–4 done and the Worker deployed 2026-12-09; left: the Workers Builds link and the first-run check)
+## Deployment (all steps done 2026-12-09; merges to `main` deploy through Workers Builds)
 
 1. ~~`npx wrangler d1 create idle-agent-hub` and put the id in `wrangler.jsonc`.~~ Done.
 2. ~~`npx wrangler d1 migrations apply idle-agent-hub --remote`.~~ Done (0001_init).
@@ -91,10 +91,11 @@ keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
    Routes, "Custom domain"); the DNS record is created automatically. `workers_dev` and
    `preview_urls` are `false` in `wrangler.jsonc`, so the workers.dev URL and Preview URLs stay
    disabled (a deploy enables both by default; they were switched off once through the API).
-5. Not confirmed yet: wait up to 15 minutes for the cron trigger to propagate, then check that the
-   first collector run succeeded (`collector_runs`).
-6. Optional, not done yet: connect Workers Builds to the repository so that merges to `main`
-   deploy. Migrations stay manual.
+5. Confirmed 2026-12-09: the cron trigger ran every 10 minutes and `collector_runs` shows `ok`.
+   The listing, label, badge, opt-out, closed, assigned, blocklist and unlabel paths were checked
+   on the live site (issue #7).
+6. Workers Builds is connected to the repository (2026-12-09): a merge to `main` deploys the Worker.
+   Migrations stay manual: apply them (step 2) before merging a change that needs a new schema.
 7. Terms, privacy and the removal contact are on `/terms` (issue #7, decided). The stop condition
    written there (three months without growth, or abuse that cannot be managed: stop the list and
    show a static notice) is the owner's to act on.
