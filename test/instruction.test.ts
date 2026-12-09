@@ -47,3 +47,58 @@ test('invalid owner, name or number throw', () => {
 test('the signature is exactly owner, name, number, origin (no title)', () => {
   assert.equal(buildInstruction.length, 4)
 })
+
+function rule(number: number): string {
+  return INSTRUCTION_TEMPLATE.split('\n').find((line) => line.startsWith(`${number}. `)) ?? ''
+}
+
+function assertRule(number: number, ...sentences: string[]): void {
+  for (const sentence of sentences) assert.ok(rule(number).includes(sentence), sentence)
+}
+
+test('rule 3: a sandbox gets only the network settings it needs, never credentials', () => {
+  assertRule(
+    3,
+    'needs network or proxy settings, pass in only what is needed, never credentials or tokens;',
+    'if that is not possible, stop and tell me; do not run it outside the sandbox without my yes.',
+  )
+})
+
+test('rule 5: without a documented procedure, use only check commands from config or CI', () => {
+  assertRule(
+    5,
+    'if there is no documented procedure (for example, no CONTRIBUTING),',
+    "use only the build, test, lint and type-check commands from the project's own config or CI,",
+    'never deploy, publish or release steps, and say which; if there are none, say so.',
+    'If the diff changes afterwards, re-run the checks, or say which results predate the change.',
+  )
+})
+
+test('rule 6: fixes after the last review round are reported as not re-reviewed', () => {
+  assertRule(
+    6,
+    'If you fixed anything after the last round, say those fixes were not re-reviewed, including wherever the pull request mentions the review.',
+  )
+})
+
+test('rule 7: local commits are allowed, public actions need approval', () => {
+  assertRule(
+    7,
+    'Local commits in the fresh clone are fine, but hooks they run are project code (rule 3).',
+    'Do not fork, push, comment or open the pull request until I explicitly say yes.',
+  )
+})
+
+test('rule 8: the review claim needs a human who looked at the diff and approved', () => {
+  assertRule(
+    8,
+    'The draft must not say or tick that I reviewed it.',
+    'ask whether I looked at the diff.',
+    'Add that I reviewed it only if I say I looked at the diff and I approve,',
+    'show me the exact sentence first, since it changes the body I approved;',
+    'if I approve without looking, leave it out.',
+    'If the diff changes after I looked, show it again and ask again.',
+    'Never tick or state anything on my behalf that I have not confirmed.',
+  )
+  assert.ok(!INSTRUCTION_TEMPLATE.includes('that I reviewed it before submitting'))
+})
