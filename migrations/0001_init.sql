@@ -9,7 +9,8 @@ CREATE TABLE repos (
   primary_language  TEXT,
   readme_state      TEXT NOT NULL DEFAULT 'unchecked'
                     CHECK (readme_state IN ('unchecked','ok','missing','opted_out','too_large','error')),
-  has_badge         INTEGER NOT NULL DEFAULT 0 CHECK (has_badge IN (0,1)),
+  badge             TEXT                          -- first badge image in the README
+                    CHECK (badge IN ('text','mint','silver','navy','orange')),
   readme_checked_at TEXT,                         -- ISO 8601 UTC
   last_seen_sweep   INTEGER NOT NULL,
   UNIQUE (owner_lc, name_lc)

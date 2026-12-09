@@ -5,7 +5,7 @@ import {
   decideAuthority,
   evaluateIssue,
   findMarkerEvent,
-  hasBadge,
+  findBadge,
   hasOptOut,
 } from '../src/markers.ts'
 import { isOwner, isPositiveInt, isRepoName, sanitizeText } from '../src/text.ts'
@@ -115,12 +115,51 @@ test('opt-out: negatives', () => {
 })
 
 test('badge detection follows SITE_ORIGIN host', () => {
-  assert.ok(hasBadge(`![x](${ORIGIN}/badge.svg)`, ORIGIN))
-  assert.ok(hasBadge('<img src="//Idle-Agent-Hub.llll-ll.com/Badge.svg">', ORIGIN))
-  assert.ok(hasBadge('idle-agent-hub.llll-ll.com/badge.svg', ORIGIN))
-  assert.ok(!hasBadge('https://example.com/badge.svg', ORIGIN))
-  assert.ok(!hasBadge(`![x](${ORIGIN}/other.svg)`, ORIGIN))
-  assert.ok(hasBadge('http://localhost:8787/badge.svg', 'http://localhost:8787'))
+  assert.ok(findBadge(`![x](${ORIGIN}/badge.svg)`, ORIGIN))
+  assert.ok(findBadge('<img src="//Idle-Agent-Hub.llll-ll.com/Badge.svg">', ORIGIN))
+  assert.ok(findBadge('idle-agent-hub.llll-ll.com/badge.svg', ORIGIN))
+  assert.ok(!findBadge('https://example.com/badge.svg', ORIGIN))
+  assert.ok(!findBadge(`![x](${ORIGIN}/other.svg)`, ORIGIN))
+  assert.ok(findBadge('http://localhost:8787/badge.svg', 'http://localhost:8787'))
+})
+
+test('badge detection accepts exactly the five badge images', () => {
+  const paths = ['badge.svg', ...['mint', 'silver', 'navy', 'orange'].map((m) => `badge/${m}.webp`)]
+  for (const [i, path] of paths.entries()) {
+    const badge = ['text', 'mint', 'silver', 'navy', 'orange'][i]
+    const url = `${ORIGIN}/${path}`
+    for (const text of [
+      `[![w](${url})](${ORIGIN}/)`,
+      `<a href="${ORIGIN}/"><img src="${url}" width="160" alt="w"></a>`,
+      `<img src=${url}>`,
+      `![w](${url}?v=2)`,
+      `.. image:: ${url}\n`,
+      `[logo]: ${url}`,
+    ]) {
+      assert.equal(findBadge(text, ORIGIN), badge, text)
+    }
+  }
+  const host = 'idle-agent-hub.llll-ll.com'
+  for (const text of [
+    'https://example.com/badge/mint.webp',
+    `https://evil-${host}/badge/mint.webp`,
+    `https://sub.${host}/badge.svg`,
+    `https://${host}.example.com/badge.svg`,
+    `https://example.com/${host}/badge.svg`,
+    `https://example.com/?u=https://${host}/badge.svg`,
+    `https://user@${host}/badge.svg`,
+    `${ORIGIN}/badge/pink.webp`,
+    `${ORIGIN}/badge/mint.png`,
+    `${ORIGIN}/badge/mint.webp.exe`,
+    `${ORIGIN}/badge.svg/x`,
+    `${ORIGIN}/badge/../badge/mint.webp`,
+    `${ORIGIN}/x/badge.svg`,
+    `${ORIGIN}/badge/mint`,
+    `${ORIGIN}/style.css`,
+    `${ORIGIN}/`,
+  ]) {
+    assert.ok(!findBadge(`![w](${text})`, ORIGIN), text)
+  }
 })
 
 test('owner, name and number validation', () => {

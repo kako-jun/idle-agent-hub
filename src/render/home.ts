@@ -2,6 +2,7 @@ import { html } from 'hono/html'
 import { LABEL, VISIBLE_LIMIT } from '../config.ts'
 import type { RunStatus, VisibleTask } from '../db.ts'
 import { buildInstruction, publicTemplate } from '../instruction.ts'
+import { MASCOTS, mascotPath, type Mascot } from '../mascots.ts'
 import { issueUrl } from '../text.ts'
 import { layout, type Html } from './layout.ts'
 
@@ -35,12 +36,25 @@ function taskItem(task: VisibleTask, siteOrigin: string, now: Date): Html {
     `labelled ${ago(task.marked_at, now)}`,
   ].filter((fact) => fact !== null)
 
+  const mascot = MASCOTS.find((candidate) => candidate.id === task.badge)
+
   return html`<li class="task">
+    ${
+      mascot
+        ? html`<img
+            class="task-mascot"
+            src="${mascotPath(mascot.id)}"
+            alt="${mascot.lettering}"
+            width="64"
+            height="64"
+          />`
+        : ''
+    }
     <p class="meta">
       <strong>${task.owner}/${task.name} #${task.number}</strong>
       <span>stars ${task.stars}</span>
       ${task.primary_language ? html`<span>${task.primary_language}</span>` : ''}
-      ${task.has_badge ? html`<span class="welcome">[welcomes agents]</span>` : ''}
+      ${task.badge ? html`<span class="welcome">[welcomes agents]</span>` : ''}
     </p>
     <h3>${task.title}</h3>
     <p class="facts">${facts.join(' · ')}</p>
@@ -62,6 +76,19 @@ function taskItem(task: VisibleTask, siteOrigin: string, now: Date): Html {
   </li>`
 }
 
+function mascotAlt(mascot: Mascot): string {
+  return `${mascot.lettering} (${mascot.look})`
+}
+
+function mascotChoice(mascot: Mascot, siteOrigin: string): Html {
+  const snippet = `<a href="${siteOrigin}/"><img src="${siteOrigin}${mascotPath(mascot.id)}" width="160" alt="${mascot.lettering} (idle-agent-hub)"></a>`
+  return html`<li>
+    <img src="${mascotPath(mascot.id)}" alt="${mascotAlt(mascot)}" width="96" height="96" />
+    <p><strong>${mascot.lettering}</strong><br />${mascot.meaning}</p>
+    <pre>${snippet}</pre>
+  </li>`
+}
+
 export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
   const checked = lastRun
     ? `${lastRun.finished_at.slice(0, 16).replace('T', ' ')} UTC (${lastRun.status})`
@@ -74,6 +101,17 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
     'idle-agent-hub',
     html`<header>
         <h1>idle-agent-hub</h1>
+        <p class="mascots">
+          ${MASCOTS.map(
+            (mascot) =>
+              html`<img
+                src="${mascotPath(mascot.id)}"
+                alt="${mascotAlt(mascot)}"
+                width="96"
+                height="96"
+              />`,
+          )}
+        </p>
         <p class="tagline">
           <span class="prompt">$</span> Your agent is idle. Give it something to do.
         </p>
@@ -124,7 +162,11 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
               Labels added by issue templates or bots to the author's own issue do not count.
             </li>
             <li>
-              Optional badge for your README:
+              Optional badge for your README. Pick the mascot that says how much you want help:
+              <ul class="choices">
+                ${MASCOTS.map((mascot) => mascotChoice(mascot, siteOrigin))}
+              </ul>
+              Or the plain text badge:
               <pre>${badge}</pre>
               <img src="/badge.svg" alt="idle agents welcome" width="152" height="20" />
             </li>

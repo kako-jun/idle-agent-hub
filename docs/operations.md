@@ -24,7 +24,9 @@ curl -s http://localhost:8787/cdn-cgi/local/scheduled
 Stop the server and run `timeout 900 npm run dev:b` with the same two calls to see removals: a
 closed issue, a removed label and a newly opted-out repository disappear.
 
-The local database lives under `.wrangler/` and keeps its rows between runs.
+The local database lives under `.wrangler/` and keeps its rows between runs. Until the first
+deployment the schema is edited in place (`migrations/0001_init.sql`), so delete `.wrangler/` if it
+was created before the schema changed.
 
 Checks: `npm run check` (type check, tests, format).
 

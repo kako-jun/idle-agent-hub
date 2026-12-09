@@ -8,7 +8,7 @@ import {
 import * as store from './db.ts'
 import type { Db, RepoRow, RunRecord, TaskRow } from './db.ts'
 import { SourceError, type GitHubSource, type SearchPage } from './github/source.ts'
-import { evaluateIssue, hasBadge, hasOptOut } from './markers.ts'
+import { evaluateIssue, findBadge, hasOptOut } from './markers.ts'
 import { iso, isoBefore } from './text.ts'
 
 export type CollectorOptions = { siteOrigin?: string; readmeTtlMinutes?: number }
@@ -35,7 +35,14 @@ export async function runCollector(
   }
   const runId = await store.startRun(db, iso(now))
   try {
-    await collect(db, source, now, options, run)
+    try {
+      await collect(db, source, now, options, run)
+    } finally {
+      // Whatever happened (a failing search, a backoff), old rows must still be deleted. The
+      // stored sweep id is the current one after success and the last good one otherwise.
+      const sweep = Number((await store.getState(db)).get('sweep_id') ?? 0)
+      run.removed += await store.purge(db, now, sweep)
+    }
   } catch (error) {
     run.status = 'error'
     run.detail = error instanceof Error ? error.message : String(error)
@@ -74,7 +81,7 @@ async function collect(
   }
   run.sweepId = sweep
 
-  // A failure here changes nothing else: the cursor is kept and nothing is deleted.
+  // A failure here keeps the cursor and deletes nothing beyond the purge of old rows.
   let page: SearchPage
   try {
     page = await source.searchPage(cursor)
@@ -102,7 +109,6 @@ async function collect(
   let backoff = page.rateRemaining < MIN_RATE_REMAINING ? page.rateResetAt : null
   backoff = (await checkReadmes(db, source, now, options, run)) ?? backoff
 
-  run.removed += await store.purge(db, now, sweep)
   await store.setState(db, {
     sweep_id: String(sweep),
     sweep_seen: String(seen),
@@ -172,6 +178,14 @@ async function checkReadmes(
     return error.retryAfter ?? null
   }
 
+  const failed = repos.filter((repo) =>
+    results.some((result) => result.repoId === repo.id && result.kind === 'error'),
+  )
+  if (failed.length > 0) {
+    const names = failed.map((repo) => `${repo.owner}/${repo.name}`).join(', ')
+    run.detail = `readme check failed for ${names}`
+  }
+
   const checkedAt = iso(now)
   for (const result of results) {
     run.readmes += 1
@@ -179,14 +193,15 @@ async function checkReadmes(
       run.removed += await store.deleteRepo(db, result.repoId)
     } else if (result.kind === 'found') {
       if (result.texts.some(hasOptOut)) {
-        await store.setReadmeState(db, result.repoId, 'opted_out', false, checkedAt)
+        await store.setReadmeState(db, result.repoId, 'opted_out', null, checkedAt)
         run.removed += await store.deleteRepoTasks(db, result.repoId)
       } else {
-        const badge = result.texts.some((text) => hasBadge(text, siteOrigin))
+        // Texts are in the order of README_PATHS: the first badge of the first file wins.
+        const badge = result.texts.map((text) => findBadge(text, siteOrigin)).find(Boolean) ?? null
         await store.setReadmeState(db, result.repoId, 'ok', badge, checkedAt)
       }
     } else {
-      await store.setReadmeState(db, result.repoId, result.kind, false, checkedAt)
+      await store.setReadmeState(db, result.repoId, result.kind, null, checkedAt)
     }
   }
   return null

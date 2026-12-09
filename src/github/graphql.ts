@@ -123,7 +123,17 @@ export class GraphQLSource implements GitHubSource {
     })
     const notFound = (error: GraphQLError) =>
       error.type === 'NOT_FOUND' && Array.isArray(error.path) && error.path.length === 1
-    const { body } = await this.#post(buildReadmeQuery(repos.length), variables, notFound)
+    // An error under one alias concerns that repository only. A rate limit concerns everything.
+    const ofOneRepository = (error: GraphQLError) =>
+      error.type !== 'RATE_LIMITED' &&
+      Array.isArray(error.path) &&
+      repos.some((_, i) => (error.path as unknown[])[0] === `r${i}`)
+    const { body } = await this.#post(buildReadmeQuery(repos.length), variables, ofOneRepository)
+    const failedAliases = new Set(
+      (body.errors ?? [])
+        .filter((error) => !notFound(error))
+        .map((error) => (error.path as unknown[])[0]),
+    )
     const missingAliases = new Set(
       (body.errors ?? []).filter(notFound).map((error) => (error.path as unknown[])[0]),
     )
@@ -132,6 +142,11 @@ export class GraphQLSource implements GitHubSource {
     repos.forEach((repo, i) => {
       const repoId = repo.id
       const found = body.data?.[`r${i}`]
+      // Even with data: a part that failed could have held the opt-out.
+      if (failedAliases.has(`r${i}`)) {
+        results.push({ repoId, kind: 'error' })
+        return
+      }
       if (!found) {
         // Without a NOT_FOUND error we do not know why: leave the repository untouched.
         if (missingAliases.has(`r${i}`)) results.push({ repoId, kind: 'gone' })

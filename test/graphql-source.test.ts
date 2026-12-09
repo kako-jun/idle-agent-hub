@@ -138,11 +138,33 @@ test('README: NOT_FOUND means gone; a null alias without it is left untouched', 
   assert.deepEqual(await source.readmes(REPOS), [{ repoId: 11, kind: 'gone' }])
 })
 
-test('README: any other GraphQL error discards the whole answer', async () => {
-  const { source } = fake(() =>
-    json({ data: { r0: null }, errors: [{ type: 'FORBIDDEN', path: ['r0'], message: 'no' }] }),
-  )
-  await failure(source.readmes(REPOS))
+test('README: another error under one repository fails that repository only', async () => {
+  const other = { databaseId: 12, p0: blob() }
+  for (const [r0, path] of [
+    [null, ['r0']],
+    [{ databaseId: 11, p0: null }, ['r0', 'p0']],
+  ] as const) {
+    const { source } = fake(() =>
+      json({ data: { r0, r1: other }, errors: [{ type: 'FORBIDDEN', path, message: 'no' }] }),
+    )
+    assert.deepEqual(await source.readmes(REPOS), [
+      { repoId: 11, kind: 'error' },
+      { repoId: 12, kind: 'found', texts: ['hello'] },
+    ])
+  }
+})
+
+test('README: an error not tied to a repository, or a rate limit, discards everything', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-09T10:00:00Z') })
+  const answer = (errors: unknown[]) =>
+    failure(fake(() => json({ data: { r0: null }, errors })).source.readmes(REPOS))
+  assert.equal((await answer([{ message: 'timeout' }])).retryAfter, undefined)
+  assert.equal((await answer([{ path: ['r7'], message: 'x' }])).retryAfter, undefined)
+  const limited = await answer([
+    { type: 'FORBIDDEN', path: ['r0'], message: 'no' },
+    { type: 'RATE_LIMITED', path: ['r1'], message: 'slow' },
+  ])
+  assert.equal(limited.retryAfter, '2026-12-09T10:15:00Z')
 })
 
 test('non-2xx, errors, bad JSON and bad shapes throw SourceError', async () => {

@@ -43,6 +43,10 @@ const EXPECTED_A = [
   'example-org/tool#8',
   'example-user/badge#1',
   'example-user/bare#1',
+  'example-user/sample-mint#1',
+  'example-user/sample-navy#1',
+  'example-user/sample-orange#1',
+  'example-user/sample-silver#1',
   ...bulk,
 ].sort()
 
@@ -87,7 +91,13 @@ test('scenario a: two runs finish the sweep with the exact visible set', async (
     { readme_state: 'opted_out' },
   ])
   assert.deepEqual(rows(db, 'SELECT id FROM tasks WHERE repo_id = 1004'), [])
-  assert.deepEqual(rows(db, 'SELECT name FROM repos WHERE has_badge = 1'), [{ name: 'badge' }])
+  assert.deepEqual(rows(db, 'SELECT name, badge FROM repos WHERE badge IS NOT NULL ORDER BY id'), [
+    { name: 'badge', badge: 'text' },
+    { name: 'sample-mint', badge: 'mint' },
+    { name: 'sample-silver', badge: 'silver' },
+    { name: 'sample-navy', badge: 'navy' },
+    { name: 'sample-orange', badge: 'orange' },
+  ])
   assert.deepEqual(rows(db, 'SELECT marker_basis FROM tasks WHERE id IN (5000, 5001)'), [
     { marker_basis: 'labeled_by_other' },
     { marker_basis: 'labeled_by_maintainer_author' },
@@ -211,19 +221,68 @@ test('SourceError with retryAfter: backoff, then skipped; cursor and rows unchan
   assert.equal(source.searches.at(-1), '50')
 })
 
-test('repeated search errors without retryAfter delete nothing', async () => {
+test('repeated search errors delete nothing before 7 d, and the purge still runs after', async () => {
   const db = createTestDb()
   const source = new FakeSource([issue({ id: 1 })])
   await runCollector(db, source, at(0))
   const before = snapshot(db)
   source.searchError = new SourceError('GitHub responded 500')
-  for (const day of [1, 8, 30]) await runCollector(db, source, at(day * 24 * HOUR))
+  for (const day of [1, 6]) await runCollector(db, source, at(day * 24 * HOUR))
   assert.deepEqual(snapshot(db), before)
+  const late = await runCollector(db, source, at(8 * 24 * HOUR))
+  assert.equal(late.status, 'error')
+  assert.equal(late.removed, 1)
+  assert.deepEqual(snapshot(db), { tasks: [], repos: [] })
   assert.equal(state(db).backoff_until, undefined)
   assert.deepEqual(rows(db, 'SELECT DISTINCT status FROM collector_runs ORDER BY status'), [
     { status: 'error' },
     { status: 'ok' },
   ])
+})
+
+test('the purge also runs while backing off, and keeps a remembered opt-out', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 }), issue({ id: 2, repoId: 2, name: 'quiet' })])
+  source.readmeFor = (repo) =>
+    repo.name === 'quiet' ? { kind: 'found', texts: ['idle-agent-hub: no'] } : { kind: 'missing' }
+  await runCollector(db, source, at(0))
+  db.raw.exec(`INSERT INTO collector_state VALUES ('backoff_until', '2027-01-01T00:00:00Z')`)
+  const run = await runCollector(db, source, at(8 * 24 * HOUR))
+  assert.equal(run.status, 'skipped')
+  assert.equal(run.removed, 1)
+  assert.deepEqual(taskIds(db), [])
+  assert.deepEqual(rows(db, 'SELECT name FROM repos'), [{ name: 'quiet' }])
+})
+
+test('a repository whose README errors is hidden, goes to the back, and blocks nobody', async () => {
+  const db = createTestDb()
+  const source = new FakeSource(
+    Array.from({ length: 7 }, (_, i) => issue({ id: i + 1, repoId: i + 1, name: `r${i + 1}` })),
+  )
+  source.readmeFor = (repo) => (repo.id === 1 ? { kind: 'error' } : { kind: 'missing' })
+  const first = await runCollector(db, source, at(0), { readmeTtlMinutes: 0 })
+  assert.equal(first.status, 'ok')
+  assert.equal(first.detail, 'readme check failed for example-org/r1')
+  assert.equal((await visible(db, at(0))).length, 4)
+  await runCollector(db, source, at(10 * MINUTE), { readmeTtlMinutes: 0 })
+  assert.deepEqual(
+    source.readmeCalls[1]!.map((r) => r.id),
+    [6, 7, 1, 2, 3],
+  )
+  const shown = await visible(db, at(10 * MINUTE))
+  assert.equal(shown.length, 6)
+  assert.ok(!shown.includes('example-org/r1#1'))
+})
+
+test('a previously shown repository is hidden when its README check errors', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 })])
+  await runCollector(db, source, at(0))
+  assert.equal((await visible(db, at(0))).length, 1)
+  source.readmeFor = () => ({ kind: 'error' })
+  await runCollector(db, source, at(6 * HOUR))
+  assert.deepEqual(await visible(db, at(6 * HOUR)), [])
+  assert.deepEqual(taskIds(db), [1])
 })
 
 test('an unexpected exception is recorded, rethrown and deletes nothing', async () => {
@@ -243,6 +302,7 @@ test('SourceError on the README stage keeps page rows; unchecked repos stay hidd
   const source = new FakeSource([issue({ id: 1 })])
   source.readmeError = new SourceError('GitHub responded 429', '2026-12-09T01:00:00Z')
   const run = await runCollector(db, source, at(0))
+  assert.equal(run.status, 'ok')
   assert.deepEqual(taskIds(db), [1])
   assert.match(run.detail, /429/)
   assert.equal(state(db).backoff_until, '2026-12-09T01:00:00Z')
@@ -328,6 +388,24 @@ test('README gone deletes the repository; too_large hides it; missing shows it',
   ])
   assert.deepEqual(taskIds(db), [2, 3])
   assert.deepEqual(await visible(db, at(0)), ['example-org/none#3'])
+})
+
+test('the badge that appears first wins, and a later README change replaces it', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 })])
+  const badge = () => rows(db, 'SELECT badge FROM repos')[0]!.badge
+  const image = (path: string) => `![w](${ORIGIN}/${path})`
+  const cases: [string[], string | null][] = [
+    [[`${image('badge/navy.webp')} ${image('badge/mint.webp')}`], 'navy'],
+    [[`${image('badge.svg')} ${image('badge/mint.webp')}`], 'text'],
+    [['# no badge', image('badge/orange.webp'), image('badge/mint.webp')], 'orange'],
+    [['# no badge'], null],
+  ]
+  for (const [i, [texts, expected]] of cases.entries()) {
+    source.readmeFor = () => ({ kind: 'found', texts })
+    await runCollector(db, source, at(i * MINUTE), { siteOrigin: ORIGIN, readmeTtlMinutes: 0 })
+    assert.equal(badge(), expected, texts.join())
+  }
 })
 
 test('README stage: at most 5 repositories per run, unchecked first', async () => {

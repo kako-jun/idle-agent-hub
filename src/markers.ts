@@ -1,5 +1,6 @@
 import { LABEL, MAX_TASKS_PER_REPO } from './config.ts'
 import type { BlockEntry, MarkerBasis, RepoRow, TaskRow } from './db.ts'
+import { BADGES, type Badge } from './mascots.ts'
 import { iso, isOwner, isPositiveInt, isRepoName, sanitizeText } from './text.ts'
 
 const OPT_OUT = /^[ \t>*-]*(?:<!--\s*)?idle-agent-hub\s*:\s*no(?![a-z0-9])/im
@@ -10,9 +11,20 @@ export function hasOptOut(markdown: string): boolean {
   return OPT_OUT.test(markdown.replace(/^\uFEFF/, ''))
 }
 
-export function hasBadge(markdown: string, siteOrigin: string): boolean {
-  const badge = `${new URL(siteOrigin).host}/badge.svg`
-  return markdown.toLowerCase().includes(badge.toLowerCase())
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * The first of BADGES (on our own host) that appears in the text. The URL must start where a URL can start (so that another
+ * host, or our address inside another URL, does not count) and end where the path ends.
+ */
+export function findBadge(markdown: string, siteOrigin: string): Badge | null {
+  const start = `(?<=^|[\\s"'(<\\[]|\\bsrc(?:set)?=)(?:(?:https?:)?//)?`
+  const host = escapeRegExp(new URL(siteOrigin).host)
+  const paths = BADGES.map(({ path }) => escapeRegExp(path)).join('|')
+  const end = `(?=$|[\\s"'()<>\\]?#])`
+  const match = new RegExp(`${start}${host}(${paths})${end}`, 'i').exec(markdown)
+  const found = match?.[1]?.toLowerCase()
+  return BADGES.find(({ path }) => path === found)?.badge ?? null
 }
 
 function isLabel(value: unknown): boolean {

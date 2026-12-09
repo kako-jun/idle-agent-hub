@@ -1,4 +1,5 @@
 import { PURGE_AFTER_MS, README_MAX_AGE_MS, STALE_AFTER_MS, VISIBLE_LIMIT } from './config.ts'
+import type { Badge } from './mascots.ts'
 import { isoBefore } from './text.ts'
 
 /** The subset of the D1 API this project uses. test/helpers/sqlite-d1.ts satisfies it too. */
@@ -45,12 +46,12 @@ export type VisibleTask = TaskRow & {
   name: string
   stars: number
   primary_language: string | null
-  has_badge: number
+  badge: Badge | null
 }
 
 export type BlockEntry = { kind: 'owner' | 'repo' | 'issue'; value: string }
 
-export type ReadmeState = 'ok' | 'missing' | 'opted_out' | 'too_large'
+export type ReadmeState = 'ok' | 'missing' | 'opted_out' | 'too_large' | 'error'
 
 export type RunStatus = 'ok' | 'error' | 'skipped'
 
@@ -68,7 +69,7 @@ export type RunRecord = {
 export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]> {
   const { results } = await db
     .prepare(
-      `SELECT t.*, r.owner, r.name, r.stars, r.primary_language, r.has_badge
+      `SELECT t.*, r.owner, r.name, r.stars, r.primary_language, r.badge
        FROM tasks t JOIN repos r ON r.id = t.repo_id
        WHERE t.verified_at >= ?
          AND r.readme_state IN ('ok','missing')
@@ -223,12 +224,12 @@ export async function setReadmeState(
   db: Db,
   repoId: number,
   state: ReadmeState,
-  hasBadge: boolean,
+  badge: Badge | null,
   now: string,
 ): Promise<void> {
   await db
-    .prepare('UPDATE repos SET readme_state = ?, has_badge = ?, readme_checked_at = ? WHERE id = ?')
-    .bind(state, hasBadge ? 1 : 0, now, repoId)
+    .prepare('UPDATE repos SET readme_state = ?, badge = ?, readme_checked_at = ? WHERE id = ?')
+    .bind(state, badge, now, repoId)
     .run()
 }
 

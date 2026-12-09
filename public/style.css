@@ -95,8 +95,14 @@ ol {
 }
 
 .task {
+  display: flow-root;
   padding: 12px 0;
   border-bottom: 1px solid var(--rule);
+}
+
+.task-mascot {
+  float: right;
+  margin: 0 0 4px 8px;
 }
 
 .meta {
@@ -172,6 +178,34 @@ pre {
 
 img {
   max-width: 100%;
+}
+
+.mascots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 96px));
+  gap: 8px;
+}
+
+.mascots img {
+  width: 100%;
+  height: auto;
+}
+
+.choices {
+  list-style: none;
+  padding: 0;
+}
+
+.choices li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 2ch;
+  padding: 8px 0;
+}
+
+.choices pre {
+  grid-column: 1 / -1;
 }
 
 /* The copy result stays on screen, wherever in the list the button was pressed. */

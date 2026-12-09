@@ -13,8 +13,9 @@ export type ReadmeResult = { repoId: number } & (
   | { kind: 'found'; texts: string[] } // all candidate blobs found (text, not truncated)
   | { kind: 'missing' } // none of the paths exist
   | { kind: 'too_large' } // any candidate truncated, binary or over README_MAX_BYTES
-  | { kind: 'gone' }
-) // repository no longer resolvable
+  | { kind: 'gone' } // repository no longer resolvable
+  | { kind: 'error' } // GitHub reported an error for this repository only
+)
 
 export interface GitHubSource {
   searchPage(after: string | null): Promise<SearchPage> // throws SourceError

@@ -91,6 +91,52 @@ test('/ prints the template once, and one hidden button and exact instruction pe
   assert.ok(html.includes('[welcomes agents]'))
 })
 
+test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
+  const { existsSync } = await import('node:fs')
+  const { findBadge } = await import('../src/markers.ts')
+  const html = await (await app.request('/', {}, env())).text()
+  const snippets = unescape(html).match(/<a href="[^"]*"><img src="[^"]*" width="160"[^>]*><\/a>/g)!
+  assert.equal(snippets.length, 4)
+  for (const [i, id] of ['mint', 'silver', 'navy', 'orange'].entries()) {
+    // Once next to the title, once next to its snippet.
+    assert.equal(count(html, `src="/badge/${id}.webp"`), 2)
+    assert.ok(snippets[i]!.includes(`src="${ORIGIN}/badge/${id}.webp"`))
+    assert.match(snippets[i]!, /alt="[^"]+ \(idle-agent-hub\)"/)
+    assert.equal(findBadge(snippets[i]!, ORIGIN), id)
+    assert.ok(existsSync(new URL(`../public/badge/${id}.webp`, import.meta.url)))
+  }
+  for (const img of html.match(/<img[^>]*>/g)!) assert.match(img, /\salt="[^"]+"/)
+  assert.ok(html.includes(`![idle agents welcome](${ORIGIN}/badge.svg)`))
+  assert.ok(html.indexOf('/badge/mint.webp') < html.indexOf('How it works'))
+})
+
+test('a task shows the mascot of its repository; the text badge shows only the mark', async () => {
+  const cases = [
+    ['badge/orange.webp', 'orange', 'Help me out!'],
+    ['badge/navy.webp', 'navy', 'Spare tokens?'],
+    ['badge.svg', null, null],
+  ] as const
+  for (const [path, mascot, words] of cases) {
+    const db = createTestDb()
+    const source = new FakeSource([issue({ id: 1 })])
+    source.readmeFor = () => ({ kind: 'found', texts: [`![w](${ORIGIN}/${path})`] })
+    await runCollector(db, source, new Date(), { siteOrigin: ORIGIN })
+    const html = await (await app.request('/', {}, env(db))).text()
+    const row = html.match(/<li class="task">[\s\S]*?<\/li>/)![0]
+    assert.ok(row.includes('[welcomes agents]'))
+    if (mascot) {
+      assert.match(row, /class="task-mascot"/)
+      assert.ok(row.includes(`src="/badge/${mascot}.webp"`))
+      assert.ok(row.includes(`alt="${words}"`))
+    } else {
+      assert.ok(!row.includes('<img'))
+    }
+    const json = await (await app.request('/api/tasks.json', {}, env(db))).json()
+    assert.equal((json as any).tasks[0].repo_mascot, mascot)
+    assert.equal((json as any).tasks[0].repo_badge, true)
+  }
+})
+
 test('the hidden attribute is honoured by the stylesheet', async () => {
   const { readFileSync } = await import('node:fs')
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
@@ -133,6 +179,7 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
       'stars',
       'language',
       'repo_badge',
+      'repo_mascot',
       'marked_at',
       'instruction',
     ])
@@ -140,6 +187,7 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
     assert.deepEqual(task.instruction.match(/https:\/\/github\.com\/\S+/g), [task.url])
     assert.ok(!task.instruction.includes(task.title))
     assert.equal(task.repo_badge, true)
+    assert.equal(task.repo_mascot, null)
   }
 })
 
