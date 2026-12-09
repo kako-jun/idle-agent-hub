@@ -228,8 +228,31 @@ ol {
 }
 
 .facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
   margin: 4px 0;
   font-size: 12px;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.lang-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--muted);
 }
 
 .issue-url {
@@ -385,6 +408,72 @@ body:has(#copy-status:not(:empty)) {
 
 .external-icon {
   flex: none;
+  width: 1em;
+  height: 1em;
   margin-left: 0.25em;
   vertical-align: -0.125em;
+}
+
+.lang-typescript {
+  background: #3178c6;
+}
+
+.lang-javascript {
+  background: #f1e05a;
+}
+
+.lang-python {
+  background: #3572a5;
+}
+
+.lang-rust {
+  background: #dea584;
+}
+
+.lang-go {
+  background: #00add8;
+}
+
+.lang-java {
+  background: #b07219;
+}
+
+.lang-c {
+  background: #555555;
+}
+
+.lang-cpp {
+  background: #f34b7d;
+}
+
+.lang-csharp {
+  background: #178600;
+}
+
+.lang-ruby {
+  background: #701516;
+}
+
+.lang-php {
+  background: #4f5d95;
+}
+
+.lang-swift {
+  background: #f05138;
+}
+
+.lang-kotlin {
+  background: #a97bff;
+}
+
+.lang-shell {
+  background: #89e051;
+}
+
+.lang-html {
+  background: #e34c26;
+}
+
+.lang-svelte {
+  background: #ff3e00;
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runCollector } from '../src/collector.ts'
-import { homePage } from '../src/render/home.ts'
+import { homePage, shortCount } from '../src/render/home.ts'
 import type { VisibleTask } from '../src/db.ts'
 import { app } from '../src/index.ts'
 import { buildInstruction, publicTemplate } from '../src/instruction.ts'
@@ -133,7 +133,7 @@ test('/ stays small and quick to render with 200 tasks', async () => {
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
   const html = String(await page)
-  assert.ok(Buffer.byteLength(html) < 400_000, `${Buffer.byteLength(html)} bytes`)
+  assert.ok(Buffer.byteLength(html) < 450_000, `${Buffer.byteLength(html)} bytes`)
 })
 
 test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
@@ -462,4 +462,32 @@ test('links that leave the site open in a new tab with a hint; site links do not
   }
   assert.ok(outbound >= 5)
   assert.ok(pages[0]!.includes('rel="noopener noreferrer nofollow ugc"'))
+})
+
+test('task facts have GitHub-style icons with a spoken meaning; large counts are short', async () => {
+  const html = await (await app.request('/', {}, await withTasks())).text()
+  const tasks = html.match(/<li class="task">/g)!.length
+  assert.ok(tasks > 0)
+  // one definition of each icon per page, aria-hidden uses with the text beside them
+  assert.equal(count(html, 'id="icon-star"'), 1)
+  assert.equal(count(html, 'id="icon-comment"'), 1)
+  assert.equal(count(html, '<use href="#icon-star"'), tasks)
+  assert.equal(count(html, '<use href="#icon-comment"'), tasks)
+  assert.ok(
+    !html.includes('<use href="#icon-star"') ||
+      !/<svg class="icon"(?![^>]*aria-hidden="true")/.test(html),
+  )
+  assert.equal(count(html, '<span class="visually-hidden">stars </span>'), tasks)
+  assert.equal(count(html, '<span class="visually-hidden">comment'), tasks)
+  assert.match(html, /<span class="lang-dot[^"]*" aria-hidden="true"><\/span>/)
+  assert.ok(!/style="/.test(html))
+  assert.deepEqual([0, 999, 1000, 1234, 9999, 10000, 15600].map(shortCount), [
+    '0',
+    '999',
+    '1k',
+    '1.2k',
+    '9.9k',
+    '10k',
+    '15k',
+  ])
 })

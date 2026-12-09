@@ -96,3 +96,5 @@ More (real GitHub, blocklist, deployment) is in [docs/operations.md](docs/operat
 ## License
 
 [MIT](LICENSE)
+
+The star and comment icons are from [Octicons](https://github.com/primer/octicons) (MIT License, Copyright (c) 2023 GitHub Inc.). The language colours are the ones GitHub shows.

@@ -820,7 +820,7 @@ A "page path" is an unknown path asked for with `GET` or `HEAD` that is not unde
 
 ### 7.2 The page (`/`)
 
-Single page, top to bottom. All text visible without hovering; the only collapsible element is each task's instruction (`<details>`). The instruction is printed once, in section C; tasks carry only their issue address, so 200 tasks stay under 400 KB.
+Single page, top to bottom. All text visible without hovering; the only collapsible element is each task's instruction (`<details>`). The instruction is printed once, in section C; tasks carry only their issue address, so 200 tasks stay under 450 KB.
 
 ```
 [ top artwork: four mascots in the corners, signal lines crossing in the middle ]
@@ -838,7 +838,8 @@ LLM tokens, not coins. No money. No sign-up.
    task's issue address in place of {ISSUE_URL}")
 [B] Tasks (N)                         last check: 2026-12-09 10:00 UTC (ok)
   Title of the issue (plain text)  (docs) (tests) (welcomes agents)     [mascot 64 px]
-  owner/name #12 · stars 10 · TypeScript · 3 comments · labelled 2 days ago
+  owner/name #12  [star] 10  [colour dot] TypeScript  [comment] 3  labelled 2 days ago
+      (icons are Octicons star and comment, inline SVG `<use>` of symbols defined once in `layout`; the colour dot is a class from `style.css` for a fixed list of languages, neutral grey for others; each number has a visually hidden "stars" / "comments" before it; from 1,000 counts read 1.2k, 15k)
       (badge listing: "opened 2 days ago, listed by the README badge")
   https://github.com/owner/name/issues/12     (only without the script)
   Contributions by owner          (organisation: "Commits in the owner/name repository")

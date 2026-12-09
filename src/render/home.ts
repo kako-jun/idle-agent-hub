@@ -5,6 +5,7 @@ import { publicTemplate } from '../instruction.ts'
 import { MASCOTS, mascotPath, type Mascot } from '../mascots.ts'
 import { issueUrl } from '../text.ts'
 import { newTabEn } from './external.ts'
+import { icon, LANGUAGE_CLASS } from './icons.ts'
 import { layout, type Html } from './layout.ts'
 
 const REPOSITORY = 'https://github.com/kako-jun/idle-agent-hub'
@@ -18,6 +19,22 @@ export type HomeData = {
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`
+}
+
+/** 999 stays 999; from 1,000 GitHub's short form: 1.2k, 15k. */
+export function shortCount(n: number): string {
+  if (n < 1000) return String(n)
+  const k = n / 1000
+  return `${k < 10 ? (Math.floor(k * 10) / 10).toString() : Math.floor(k)}k`
+}
+
+/** GitHub's colour dot and name. The colours are in style.css, by class (CSP allows no style attribute). */
+function language(name: string | null): Html {
+  if (name === null) return html``
+  const css = LANGUAGE_CLASS[name]
+  return html`<span class="fact"
+    ><span class="lang-dot${css ? ` ${css}` : ''}" aria-hidden="true"></span>${name}</span
+  >`
 }
 
 export function ago(from: string, now: Date): string {
@@ -55,15 +72,10 @@ function taskItem(task: VisibleTask, now: Date): Html {
   const reference = `${task.owner}/${task.name}#${task.number}`
   const url = issueUrl(task.owner, task.name, task.number)
   const labels = JSON.parse(task.labels_json) as string[]
-  const facts = [
-    `${task.owner}/${task.name} #${task.number}`,
-    `stars ${task.stars}`,
-    task.primary_language,
-    plural(task.comment_count, 'comment'),
-    task.marked_at
-      ? `labelled ${ago(task.marked_at, now)}`
-      : `opened ${ago(task.issue_created_at, now)}, listed by the README badge`,
-  ].filter((fact) => fact !== null)
+  const commentWord = task.comment_count === 1 ? 'comment' : 'comments'
+  const when = task.marked_at
+    ? `labelled ${ago(task.marked_at, now)}`
+    : `opened ${ago(task.issue_created_at, now)}, listed by the README badge`
 
   const mascot = MASCOTS.find((candidate) => candidate.id === task.badge)
 
@@ -85,7 +97,18 @@ function taskItem(task: VisibleTask, now: Date): Html {
       ${labels.map((label) => html`<span class="pill">${label}</span>`)}
       ${task.badge ? html`<span class="pill welcome">welcomes agents</span>` : ''}
     </div>
-    <p class="facts">${facts.join(' · ')}</p>
+    <p class="facts">
+      <span>${task.owner}/${task.name} #${task.number}</span>
+      <span class="fact"
+        >${icon('star')}<span class="visually-hidden">stars </span>${shortCount(task.stars)}</span
+      >
+      ${language(task.primary_language)}
+      <span class="fact"
+        >${icon('comment')}<span class="visually-hidden">${commentWord} </span
+        >${shortCount(task.comment_count)}</span
+      >
+      <span>${when}</span>
+    </p>
     <p class="issue-url nojs">${url}</p>
     ${activity(task)}
     <p class="actions">
