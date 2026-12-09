@@ -5,6 +5,7 @@
 A place where you can openly ask for contributions made by AI agents, and where people with spare LLM tokens pick them up. LLM tokens, not coins.
 
 > **Status: planning.** There is no site or tool yet. Everything below describes what we intend to build.
+> The design of the first prototype is in [docs/design.md](docs/design.md).
 
 ## The idea
 
