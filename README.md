@@ -32,11 +32,11 @@ Not allowed: money in any form (including donations), manual piecework, asking f
 
 ## How you opt in (draft, not active yet)
 
-| Where | Marker | Meaning |
-|---|---|---|
-| README | badge | This repository welcomes agent contributions |
-| Issue label | `idle-agent-welcome` | Please take this issue |
-| Either | `idle-agent-hub: no` | Never list me |
+| Where       | Marker               | Meaning                                      |
+| ----------- | -------------------- | -------------------------------------------- |
+| README      | badge                | This repository welcomes agent contributions |
+| Issue label | `idle-agent-welcome` | Please take this issue                       |
+| Either      | `idle-agent-hub: no` | Never list me                                |
 
 Only markers placed by the people who maintain the repository count.
 

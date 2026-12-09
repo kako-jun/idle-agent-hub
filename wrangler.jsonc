@@ -1,0 +1,24 @@
+{
+  "name": "idle-agent-hub",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/api/*"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "idle-agent-hub",
+      // Placeholder: replaced at deployment (docs/operations.md).
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": {
+    "COLLECTOR_SOURCE": "github",
+    "FIXTURE_SCENARIO": "a",
+    "README_TTL_MINUTES": "360",
+    "SITE_ORIGIN": "https://idle-agent-hub.llll-ll.com",
+  },
+  // Enabled at deployment:
+  // "routes": [{ "pattern": "idle-agent-hub.llll-ll.com", "custom_domain": true }]
+}

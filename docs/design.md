@@ -54,24 +54,24 @@ Checked on 2026-12-09 against GitHub and Cloudflare documentation and with real 
 
 ### Verified
 
-| Fact | How |
-|---|---|
-| REST search: 10 requests/min unauthenticated, 30/min authenticated; up to 1,000 results per query, 100 per page; `incomplete_results` may be `true` on timeout | GitHub REST search docs; unauthenticated call returned `x-ratelimit-limit: 10`, `x-ratelimit-resource: search` |
-| Search items carry `author_association`, `labels`, `state`, but not who added a label | Real unauthenticated `GET /search/issues` |
-| The REST issue events endpoint (`/repos/{o}/{r}/issues/{n}/events`) shows `labeled` events with `actor.login`, `actor.type`; no association field; unauthenticated limit is 60/hour (`core`) | Real unauthenticated call |
-| GraphQL `search(type: ISSUE)` can return, in one call, each issue's `authorAssociation`, `author`, current `labels`, `state`, and `timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT])` with `actor { __typename login }` | Real `gh api graphql` call with the exact query in section 6.3; no errors |
-| Cost: that query with `first: 100` and nested `timelineItems(last: 20)` cost **2 points**; with `first: 50`, **1 point**. Primary limit 5,000 points/hour per user/PAT; secondary limit 2,000 points/min and 100 concurrent requests | Real `rateLimit { cost }`; GitHub GraphQL rate-limit docs |
-| GraphQL searches did not consume the REST `search` bucket (it stayed at 30/30 after several GraphQL searches) | `gh api rate_limit` before and after |
-| Search qualifiers `is:issue is:open is:public archived:false label:"…" sort:created-asc` work in GraphQL search | Real call |
-| The label name `idle-agent-welcome` is currently used on **0** open issues on GitHub | Real search |
-| `repository { object(expression: "HEAD:README.md") { ... on Blob { byteSize isTruncated isBinary text } } }` returns the default-branch README; a missing path returns `null`; several repositories can be fetched in one query with aliases | Real call (query in section 6.4) |
-| The permission endpoint `GET /repos/{o}/{r}/collaborators/{user}/permission` is **not usable**: 401 unauthenticated, 403 with a token that lacks push access to that repository | Real calls on a third-party repository |
-| "Anyone with triage access to a repository can apply and dismiss labels." | GitHub docs, "Managing labels" |
-| Issue forms (`labels:` key) automatically add labels to issues created with the form, with no permission requirement on the author. Observed in the wild: a `CONTRIBUTOR` author shown as the actor of a `LabeledEvent` at creation time | GitHub docs, "Syntax for issue forms"; real timeline data |
-| Cloudflare Workers **Free**: 10 ms CPU per invocation *including Cron Triggers*; 15 min wall clock for cron; 50 subrequests per invocation (fetch), D1 calls count as subrequests (internal-service cap 1,000); 5 cron triggers per account; 100,000 requests/day; 6 simultaneous connections; 128 MB. **Paid**: 30 s default CPU (up to 5 min; 15 min for crons of ≥1 h interval), 10,000 subrequests | Cloudflare "Workers limits" docs |
-| Local cron testing: `wrangler dev`, then `GET /cdn-cgi/local/scheduled` (optionally `?cron=*+*+*+*+*`). Wrangler 4.160 also still has `--test-scheduled` + `/__scheduled` | Cloudflare cron docs; `wrangler dev --help` (4.160.1) |
-| `wrangler dev --var KEY:VALUE` injects a variable | `wrangler dev --help` |
-| Node 24 runs `.ts` files natively (type stripping) and ships `node:sqlite` | Local `node --version` = v24.14.1 |
+| Fact                                                                                                                                                                                                                                                                                                                                                                                                   | How                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| REST search: 10 requests/min unauthenticated, 30/min authenticated; up to 1,000 results per query, 100 per page; `incomplete_results` may be `true` on timeout                                                                                                                                                                                                                                         | GitHub REST search docs; unauthenticated call returned `x-ratelimit-limit: 10`, `x-ratelimit-resource: search` |
+| Search items carry `author_association`, `labels`, `state`, but not who added a label                                                                                                                                                                                                                                                                                                                  | Real unauthenticated `GET /search/issues`                                                                      |
+| The REST issue events endpoint (`/repos/{o}/{r}/issues/{n}/events`) shows `labeled` events with `actor.login`, `actor.type`; no association field; unauthenticated limit is 60/hour (`core`)                                                                                                                                                                                                           | Real unauthenticated call                                                                                      |
+| GraphQL `search(type: ISSUE)` can return, in one call, each issue's `authorAssociation`, `author`, current `labels`, `state`, and `timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT])` with `actor { __typename login }`                                                                                                                                                                       | Real `gh api graphql` call with the exact query in section 6.3; no errors                                      |
+| Cost: that query with `first: 100` and nested `timelineItems(last: 20)` cost **2 points**; with `first: 50`, **1 point**. Primary limit 5,000 points/hour per user/PAT; secondary limit 2,000 points/min and 100 concurrent requests                                                                                                                                                                   | Real `rateLimit { cost }`; GitHub GraphQL rate-limit docs                                                      |
+| GraphQL searches did not consume the REST `search` bucket (it stayed at 30/30 after several GraphQL searches)                                                                                                                                                                                                                                                                                          | `gh api rate_limit` before and after                                                                           |
+| Search qualifiers `is:issue is:open is:public archived:false label:"…" sort:created-asc` work in GraphQL search                                                                                                                                                                                                                                                                                        | Real call                                                                                                      |
+| The label name `idle-agent-welcome` is currently used on **0** open issues on GitHub                                                                                                                                                                                                                                                                                                                   | Real search                                                                                                    |
+| `repository { object(expression: "HEAD:README.md") { ... on Blob { byteSize isTruncated isBinary text } } }` returns the default-branch README; a missing path returns `null`; several repositories can be fetched in one query with aliases                                                                                                                                                           | Real call (query in section 6.4)                                                                               |
+| The permission endpoint `GET /repos/{o}/{r}/collaborators/{user}/permission` is **not usable**: 401 unauthenticated, 403 with a token that lacks push access to that repository                                                                                                                                                                                                                        | Real calls on a third-party repository                                                                         |
+| "Anyone with triage access to a repository can apply and dismiss labels."                                                                                                                                                                                                                                                                                                                              | GitHub docs, "Managing labels"                                                                                 |
+| Issue forms (`labels:` key) automatically add labels to issues created with the form, with no permission requirement on the author. Observed in the wild: a `CONTRIBUTOR` author shown as the actor of a `LabeledEvent` at creation time                                                                                                                                                               | GitHub docs, "Syntax for issue forms"; real timeline data                                                      |
+| Cloudflare Workers **Free**: 10 ms CPU per invocation _including Cron Triggers_; 15 min wall clock for cron; 50 subrequests per invocation (fetch), D1 calls count as subrequests (internal-service cap 1,000); 5 cron triggers per account; 100,000 requests/day; 6 simultaneous connections; 128 MB. **Paid**: 30 s default CPU (up to 5 min; 15 min for crons of ≥1 h interval), 10,000 subrequests | Cloudflare "Workers limits" docs                                                                               |
+| Local cron testing: `wrangler dev`, then `GET /cdn-cgi/local/scheduled` (optionally `?cron=*+*+*+*+*`). Wrangler 4.160 also still has `--test-scheduled` + `/__scheduled`                                                                                                                                                                                                                              | Cloudflare cron docs; `wrangler dev --help` (4.160.1)                                                          |
+| `wrangler dev --var KEY:VALUE` injects a variable                                                                                                                                                                                                                                                                                                                                                      | `wrangler dev --help`                                                                                          |
+| Node 24 runs `.ts` files natively (type stripping) and ships `node:sqlite`                                                                                                                                                                                                                                                                                                                             | Local `node --version` = v24.14.1                                                                              |
 
 ### Not verified (and how the design copes)
 
@@ -85,19 +85,19 @@ Checked on 2026-12-09 against GitHub and Cloudflare documentation and with real 
 
 All cited repositories are public.
 
-| Choice | Follows |
-|---|---|
+| Choice                                                                                                                        | Follows                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | One Cloudflare **Worker** serving HTML, JSON and static assets (`assets` binding), custom domain via `routes[].custom_domain` | `kako-jun/mise` (`wrangler.jsonc`, Hono + static assets + D1 in a single Worker) |
-| **Hono** for routing | `kako-jun/nostalgic`, `kako-jun/mise`, `kako-jun/open-sen` |
-| **D1** with `migrations/NNNN_name.sql` applied by `wrangler d1 migrations apply` | `kako-jun/mise` |
-| `export default { fetch: app.fetch, async scheduled(...) }` with `triggers.crons` | `kako-jun/open-sen` (GitHub stats cron), `kako-jun/glasses-pasture` |
-| **TypeScript**, strict, `tsc --noEmit` for type checks | `kako-jun/nostalgic` (`apps/api/tsconfig.json`) |
-| Tests with the built-in **`node --test`** (no Vitest) | `kako-jun/nostalgic`, `kako-jun/mise` |
-| Strict CSP without `unsafe-inline`, `X-Content-Type-Options`, `Referrer-Policy` set in middleware | `kako-jun/mise` (`src/security.js`) |
-| Prettier config (`semi: false, singleQuote: true, trailingComma: all, printWidth: 100`) | `kako-jun/libra` |
-| GitHub Actions CI on push/PR to `main`: install, test, type check | `kako-jun/hacker-noroshi` (`test.yml`), `kako-jun/libra` |
-| npm with a committed `package-lock.json` | `kako-jun/mise` |
-| Production domain `*.llll-ll.com` | all of the above |
+| **Hono** for routing                                                                                                          | `kako-jun/nostalgic`, `kako-jun/mise`, `kako-jun/open-sen`                       |
+| **D1** with `migrations/NNNN_name.sql` applied by `wrangler d1 migrations apply`                                              | `kako-jun/mise`                                                                  |
+| `export default { fetch: app.fetch, async scheduled(...) }` with `triggers.crons`                                             | `kako-jun/open-sen` (GitHub stats cron), `kako-jun/glasses-pasture`              |
+| **TypeScript**, strict, `tsc --noEmit` for type checks                                                                        | `kako-jun/nostalgic` (`apps/api/tsconfig.json`)                                  |
+| Tests with the built-in **`node --test`** (no Vitest)                                                                         | `kako-jun/nostalgic`, `kako-jun/mise`                                            |
+| Strict CSP without `unsafe-inline`, `X-Content-Type-Options`, `Referrer-Policy` set in middleware                             | `kako-jun/mise` (`src/security.js`)                                              |
+| Prettier config (`semi: false, singleQuote: true, trailingComma: all, printWidth: 100`)                                       | `kako-jun/libra`                                                                 |
+| GitHub Actions CI on push/PR to `main`: install, test, type check                                                             | `kako-jun/hacker-noroshi` (`test.yml`), `kako-jun/libra`                         |
+| npm with a committed `package-lock.json`                                                                                      | `kako-jun/mise`                                                                  |
+| Production domain `*.llll-ll.com`                                                                                             | all of the above                                                                 |
 
 Decisions specific to this repo:
 
@@ -112,12 +112,12 @@ Proposed production domain: **`idle-agent-hub.llll-ll.com`** (open decision 1). 
 
 These replace the "draft" table in the README once implemented.
 
-| Where | Marker | Meaning | Counted when |
-|---|---|---|---|
-| Issue label | `idle-agent-welcome` | Please take this issue | The label was placed by someone with triage access or more (rules below) |
+| Where             | Marker                                   | Meaning                                      | Counted when                                                                                                                                                                                                                 |
+| ----------------- | ---------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Issue label       | `idle-agent-welcome`                     | Please take this issue                       | The label was placed by someone with triage access or more (rules below)                                                                                                                                                     |
 | Repository README | badge linking to `SITE_ORIGIN/badge.svg` | This repository welcomes agent contributions | Always (only people with push access, or a merged pull request, change the default branch). In this prototype the badge is **displayed** next to the repository's tasks; it does not list issues by itself (open decision 2) |
-| Repository README | a line `idle-agent-hub: no` | Never list this repository | Always. Overrides everything else |
-| Issue body | a line `idle-agent-hub: no` | Never list this issue | Always, whoever wrote the body (an opt-out from anyone is honoured; the worst abuse is hiding a task) |
+| Repository README | a line `idle-agent-hub: no`              | Never list this repository                   | Always. Overrides everything else                                                                                                                                                                                            |
+| Issue body        | a line `idle-agent-hub: no`              | Never list this issue                        | Always, whoever wrote the body (an opt-out from anyone is honoured; the worst abuse is hiding a task)                                                                                                                        |
 
 README locations checked: `README.md`, `README`, `readme.md`, `Readme.md`, `README.markdown`, `README.rst`, `README.txt` at the root, and `README.md` under `.github/` and `docs/` (where GitHub also looks). A marker in any of them counts.
 
@@ -151,14 +151,14 @@ There is no API that tells an outsider whether a given user has triage access (t
 
 From the issue's `timelineItems` (labelled/unlabelled events, newest last), take the **most recent `LabeledEvent` for `idle-agent-welcome` that is not followed by an `UnlabeledEvent` for the same label**. Then:
 
-| Case | Result | `marker_basis` |
-|---|---|---|
-| No such event found in the last 20 label events | reject `no_label_event` | |
-| `actor` is `null` (deleted user, "ghost") | reject `unknown_actor` | |
-| `actor.__typename` is not `User` (Bot, Mannequin, App) | reject `bot_actor` (open decision 3) | |
-| `actor.login` ≠ issue `author.login` | **accept** | `labeled_by_other` |
-| `actor.login` = `author.login` and `authorAssociation` ∈ {`OWNER`, `MEMBER`, `COLLABORATOR`} | **accept** | `labeled_by_maintainer_author` |
-| `actor.login` = `author.login`, other association (`CONTRIBUTOR`, `NONE`, `FIRST_TIMER`, …) | reject `self_labeled_non_maintainer` (covers issue-form auto-labels) | |
+| Case                                                                                         | Result                                                               | `marker_basis`                 |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------ |
+| No such event found in the last 20 label events                                              | reject `no_label_event`                                              |                                |
+| `actor` is `null` (deleted user, "ghost")                                                    | reject `unknown_actor`                                               |                                |
+| `actor.__typename` is not `User` (Bot, Mannequin, App)                                       | reject `bot_actor` (open decision 3)                                 |                                |
+| `actor.login` ≠ issue `author.login`                                                         | **accept**                                                           | `labeled_by_other`             |
+| `actor.login` = `author.login` and `authorAssociation` ∈ {`OWNER`, `MEMBER`, `COLLABORATOR`} | **accept**                                                           | `labeled_by_maintainer_author` |
+| `actor.login` = `author.login`, other association (`CONTRIBUTOR`, `NONE`, `FIRST_TIMER`, …)  | reject `self_labeled_non_maintainer` (covers issue-form auto-labels) |                                |
 
 Additional gates, all required:
 
@@ -269,25 +269,25 @@ Designed for later issues without building them: `repos` can later get a `policy
 
 ### 6.1 Configuration (`src/config.ts`, constants unless noted)
 
-| Name | Value | Note |
-|---|---|---|
-| `LABEL` | `idle-agent-welcome` | |
-| `SEARCH_QUERY` | `is:issue is:open is:public archived:false label:"idle-agent-welcome" sort:created-asc` | `created-asc` keeps page order stable during a multi-run sweep |
-| `PAGE_SIZE` | 50 | cost 1 point; bounds CPU (bodies are parsed) |
-| `SEARCH_CAP` | 1000 | GitHub's search result limit |
-| `README_BATCH` | 5 | repositories per run |
-| `README_TTL` | 6 h | recheck interval; overridable by env `README_TTL_MINUTES` (the fixture dev scripts set `0` so scenario b's README change is seen at once) |
-| `README_MAX_AGE` | 24 h | visibility cut-off |
-| `STALE_AFTER` | 6 h | visibility cut-off for `verified_at` |
-| `PURGE_AFTER` | 7 d | delete tasks not verified for this long |
-| `MAX_TASKS_PER_REPO` | 20 | |
-| `MIN_RATE_REMAINING` | 200 | skip run if GraphQL `remaining` below this |
-| `README_MAX_BYTES` | 524288 | |
-| cron | `*/10 * * * *` | `wrangler.jsonc` |
-| env `COLLECTOR_SOURCE` | `github` (default in `wrangler.jsonc`) or `fixture` | |
-| env `FIXTURE_SCENARIO` | `a` (default) or `b` | only used when `COLLECTOR_SOURCE=fixture` |
-| secret `GITHUB_TOKEN` | fine-grained PAT, public repositories read-only, no other permissions | required when `COLLECTOR_SOURCE=github`; if missing the run is logged as `error` "GITHUB_TOKEN not set" and does nothing |
-| env `SITE_ORIGIN` | `https://idle-agent-hub.llll-ll.com` | used in the badge match, the instruction and the page |
+| Name                   | Value                                                                                   | Note                                                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `LABEL`                | `idle-agent-welcome`                                                                    |                                                                                                                                           |
+| `SEARCH_QUERY`         | `is:issue is:open is:public archived:false label:"idle-agent-welcome" sort:created-asc` | `created-asc` keeps page order stable during a multi-run sweep                                                                            |
+| `PAGE_SIZE`            | 50                                                                                      | cost 1 point; bounds CPU (bodies are parsed)                                                                                              |
+| `SEARCH_CAP`           | 1000                                                                                    | GitHub's search result limit                                                                                                              |
+| `README_BATCH`         | 5                                                                                       | repositories per run                                                                                                                      |
+| `README_TTL`           | 6 h                                                                                     | recheck interval; overridable by env `README_TTL_MINUTES` (the fixture dev scripts set `0` so scenario b's README change is seen at once) |
+| `README_MAX_AGE`       | 24 h                                                                                    | visibility cut-off                                                                                                                        |
+| `STALE_AFTER`          | 6 h                                                                                     | visibility cut-off for `verified_at`                                                                                                      |
+| `PURGE_AFTER`          | 7 d                                                                                     | delete tasks not verified for this long                                                                                                   |
+| `MAX_TASKS_PER_REPO`   | 20                                                                                      |                                                                                                                                           |
+| `MIN_RATE_REMAINING`   | 200                                                                                     | skip run if GraphQL `remaining` below this                                                                                                |
+| `README_MAX_BYTES`     | 524288                                                                                  |                                                                                                                                           |
+| cron                   | `*/10 * * * *`                                                                          | `wrangler.jsonc`                                                                                                                          |
+| env `COLLECTOR_SOURCE` | `github` (default in `wrangler.jsonc`) or `fixture`                                     |                                                                                                                                           |
+| env `FIXTURE_SCENARIO` | `a` (default) or `b`                                                                    | only used when `COLLECTOR_SOURCE=fixture`                                                                                                 |
+| secret `GITHUB_TOKEN`  | fine-grained PAT, public repositories read-only, no other permissions                   | required when `COLLECTOR_SOURCE=github`; if missing the run is logged as `error` "GITHUB_TOKEN not set" and does nothing                  |
+| env `SITE_ORIGIN`      | `https://idle-agent-hub.llll-ll.com`                                                    | used in the badge match, the instruction and the page                                                                                     |
 
 ### 6.2 Source interface (`src/github/source.ts`)
 
@@ -317,24 +317,79 @@ The collector validates every node it uses (section 9.1) and never trusts shapes
 
 ```graphql
 query SearchTasks($q: String!, $first: Int!, $after: String) {
-  rateLimit { cost remaining resetAt }
+  rateLimit {
+    cost
+    remaining
+    resetAt
+  }
   search(query: $q, type: ISSUE, first: $first, after: $after) {
     issueCount
-    pageInfo { hasNextPage endCursor }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
     nodes {
       __typename
       ... on Issue {
-        databaseId number title url state locked createdAt updatedAt body authorAssociation
-        author { __typename login }
-        comments { totalCount }
-        labels(first: 20) { nodes { name } }
-        timelineItems(last: 20, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
-          nodes { __typename
-            ... on LabeledEvent { createdAt actor { __typename login } label { name } }
-            ... on UnlabeledEvent { createdAt label { name } } }
+        databaseId
+        number
+        title
+        url
+        state
+        locked
+        createdAt
+        updatedAt
+        body
+        authorAssociation
+        author {
+          __typename
+          login
         }
-        repository { databaseId name owner { login } url isPrivate isArchived isFork isDisabled
-                     stargazerCount primaryLanguage { name } }
+        comments {
+          totalCount
+        }
+        labels(first: 20) {
+          nodes {
+            name
+          }
+        }
+        timelineItems(last: 20, itemTypes: [LABELED_EVENT, UNLABELED_EVENT]) {
+          nodes {
+            __typename
+            ... on LabeledEvent {
+              createdAt
+              actor {
+                __typename
+                login
+              }
+              label {
+                name
+              }
+            }
+            ... on UnlabeledEvent {
+              createdAt
+              label {
+                name
+              }
+            }
+          }
+        }
+        repository {
+          databaseId
+          name
+          owner {
+            login
+          }
+          url
+          isPrivate
+          isArchived
+          isFork
+          isDisabled
+          stargazerCount
+          primaryLanguage {
+            name
+          }
+        }
       }
     }
   }
@@ -349,13 +404,22 @@ Built for up to `README_BATCH` repositories. Owner and name are always **GraphQL
 query Readmes($o0: String!, $n0: String!) {
   r0: repository(owner: $o0, name: $n0) {
     databaseId
-    p0: object(expression: "HEAD:README.md") { ...B }
-    p1: object(expression: "HEAD:README") { ...B }
+    p0: object(expression: "HEAD:README.md") {
+      ...B
+    }
+    p1: object(expression: "HEAD:README") {
+      ...B
+    }
     # … p2..p8 for readme.md, Readme.md, README.markdown, README.rst, README.txt,
     #       .github/README.md, docs/README.md
   }
 }
-fragment B on Blob { byteSize isTruncated isBinary text }
+fragment B on Blob {
+  byteSize
+  isTruncated
+  isBinary
+  text
+}
 ```
 
 Mapping: alias `null` with a `NOT_FOUND` error for that alias → `gone`; all `p*` null → `missing`; any found blob with `isTruncated` or `isBinary` or `byteSize > README_MAX_BYTES` → `too_large`; else `found` with the texts.
@@ -385,37 +449,37 @@ Mapping: alias `null` with a `NOT_FOUND` error for that alias → `gone`; all `p
 
 Removal paths, summarised:
 
-| Situation | Removed by |
-|---|---|
+| Situation                                          | Removed by                                                                                                |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Issue closed, label removed, repo archived/private | Step 5 if the stale search index still returns it; otherwise step 6 at the end of the next complete sweep |
-| `idle-agent-hub: no` in issue body | Step 5 (next time the issue appears in a page) |
-| `idle-agent-hub: no` in README | Step 7 (within `README_TTL` + one run) |
-| Operator blocklist | Immediately on the page (visibility query); deleted on next evaluation |
-| GitHub API failing for long | Hidden after `STALE_AFTER` / `README_MAX_AGE`; deleted after `PURGE_AFTER` |
+| `idle-agent-hub: no` in issue body                 | Step 5 (next time the issue appears in a page)                                                            |
+| `idle-agent-hub: no` in README                     | Step 7 (within `README_TTL` + one run)                                                                    |
+| Operator blocklist                                 | Immediately on the page (visibility query); deleted on next evaluation                                    |
+| GitHub API failing for long                        | Hidden after `STALE_AFTER` / `README_MAX_AGE`; deleted after `PURGE_AFTER`                                |
 
 Latency: with cron every 10 minutes and fewer than 50 tasks, every run is a full sweep, so a removed label disappears within about 10 minutes and a README opt-out within about 6 hours (open decision 4 could shorten this by checking every repository every sweep while volumes are small — the implementation may simply set `README_TTL` lower).
 
 ### 6.6 Budget per run
 
-| | Free plan limit | Per run |
-|---|---|---|
-| External fetches | 50 | 2 (one search page, one README batch) |
-| D1 calls | 1,000 (internal) | about 8 (reads + 3 batches) |
-| GraphQL points | 5,000/h | ≤2 per run → ≤12/h at `*/10` |
-| CPU | 10 ms | parse ≤50 issue bodies + ≤5×9 README blobs + regexes; expected low single-digit ms, unverified |
+|                  | Free plan limit  | Per run                                                                                        |
+| ---------------- | ---------------- | ---------------------------------------------------------------------------------------------- |
+| External fetches | 50               | 2 (one search page, one README batch)                                                          |
+| D1 calls         | 1,000 (internal) | about 8 (reads + 3 batches)                                                                    |
+| GraphQL points   | 5,000/h          | ≤2 per run → ≤12/h at `*/10`                                                                   |
+| CPU              | 10 ms            | parse ≤50 issue bodies + ≤5×9 README blobs + regexes; expected low single-digit ms, unverified |
 
 If production logs show CPU-limit errors, lower `PAGE_SIZE`/`README_BATCH` or move to the Paid plan (open decision 5).
 
 ## 7. Pages and routes
 
-| Route | Response | Cache |
-|---|---|---|
-| `GET /` | HTML, the whole site (below) | `public, max-age=60` |
-| `GET /api/tasks.json` | JSON (below) | `public, max-age=60` |
-| `GET /badge.svg` | static asset | asset default |
-| `GET /style.css`, `GET /app.js` | static assets | asset default |
-| `GET /robots.txt` | static: allow all | |
-| anything else | 404 plain text | `no-store` |
+| Route                           | Response                     | Cache                |
+| ------------------------------- | ---------------------------- | -------------------- |
+| `GET /`                         | HTML, the whole site (below) | `public, max-age=60` |
+| `GET /api/tasks.json`           | JSON (below)                 | `public, max-age=60` |
+| `GET /badge.svg`                | static asset                 | asset default        |
+| `GET /style.css`, `GET /app.js` | static assets                | asset default        |
+| `GET /robots.txt`               | static: allow all            |                      |
+| anything else                   | 404 plain text               | `no-store`           |
 
 There are no POST routes and no forms. The scheduled handler is not reachable over HTTP in production (`/cdn-cgi/local/scheduled` exists only in `wrangler dev`).
 
@@ -427,9 +491,19 @@ There are no POST routes and no forms. The scheduled handler is not reachable ov
   "last_run": { "finished_at": "…", "status": "ok" },
   "instruction_template": "…full text with {ISSUE_URL}…",
   "tasks": [
-    { "repo": "owner/name", "number": 12, "url": "https://github.com/owner/name/issues/12",
-      "title": "…", "labels": ["docs"], "comments": 3, "stars": 10, "language": "TypeScript",
-      "repo_badge": true, "marked_at": "…", "instruction": "…full text for this task…" }
+    {
+      "repo": "owner/name",
+      "number": 12,
+      "url": "https://github.com/owner/name/issues/12",
+      "title": "…",
+      "labels": ["docs"],
+      "comments": 3,
+      "stars": 10,
+      "language": "TypeScript",
+      "repo_badge": true,
+      "marked_at": "…",
+      "instruction": "…full text for this task…"
+    }
   ]
 }
 ```
@@ -544,15 +618,15 @@ The text deliberately does not reference this site's own instructions beyond the
 
 ### 9.3 Abuse
 
-| Abuse | Mitigation |
-|---|---|
-| Listing someone else's repository | Label authority check (4.2). Outsiders cannot label others' issues; self-labels via templates count only for `OWNER`/`MEMBER`/`COLLABORATOR` authors |
-| A maintainer floods the list | `MAX_TASKS_PER_REPO`; operator blocklist |
-| A maintainer lists a lure ("install this", "run this script") | Instruction rules 1, 3, 4; blocklist; removal requests via this repository's issues |
-| Hiding others' tasks by writing `idle-agent-hub: no` in an issue body | Only the issue's own body counts (not comments); accepted as harmless |
-| Private data leaking | Token can read public repositories only; `isPrivate` checked anyway |
-| Token leak | Stored as a Wrangler secret; never logged; errors are scrubbed (no headers in messages); token is read-only on public data, so a leak grants nothing beyond public reads |
-| Collector hammering GitHub | ≤2 requests per 10 min; backoff on 403/429; skip when `remaining < 200` |
+| Abuse                                                                 | Mitigation                                                                                                                                                               |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Listing someone else's repository                                     | Label authority check (4.2). Outsiders cannot label others' issues; self-labels via templates count only for `OWNER`/`MEMBER`/`COLLABORATOR` authors                     |
+| A maintainer floods the list                                          | `MAX_TASKS_PER_REPO`; operator blocklist                                                                                                                                 |
+| A maintainer lists a lure ("install this", "run this script")         | Instruction rules 1, 3, 4; blocklist; removal requests via this repository's issues                                                                                      |
+| Hiding others' tasks by writing `idle-agent-hub: no` in an issue body | Only the issue's own body counts (not comments); accepted as harmless                                                                                                    |
+| Private data leaking                                                  | Token can read public repositories only; `isPrivate` checked anyway                                                                                                      |
+| Token leak                                                            | Stored as a Wrangler secret; never logged; errors are scrubbed (no headers in messages); token is read-only on public data, so a leak grants nothing beyond public reads |
+| Collector hammering GitHub                                            | ≤2 requests per 10 min; backoff on 403/429; skip when `remaining < 200`                                                                                                  |
 
 Blocklist operations (operator, documented in `docs/operations.md`):
 
@@ -590,12 +664,21 @@ npx wrangler d1 execute idle-agent-hub --remote \
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "idle-agent-hub",
-    "database_id": "00000000-0000-0000-0000-000000000000",   // replaced at deployment (10.5)
-    "migrations_dir": "migrations" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "idle-agent-hub",
+      "database_id": "00000000-0000-0000-0000-000000000000", // replaced at deployment (10.5)
+      "migrations_dir": "migrations",
+    },
+  ],
   "triggers": { "crons": ["*/10 * * * *"] },
-  "vars": { "COLLECTOR_SOURCE": "github", "FIXTURE_SCENARIO": "a", "README_TTL_MINUTES": "360",
-            "SITE_ORIGIN": "https://idle-agent-hub.llll-ll.com" }
+  "vars": {
+    "COLLECTOR_SOURCE": "github",
+    "FIXTURE_SCENARIO": "a",
+    "README_TTL_MINUTES": "360",
+    "SITE_ORIGIN": "https://idle-agent-hub.llll-ll.com",
+  },
   // "routes": [{ "pattern": "idle-agent-hub.llll-ll.com", "custom_domain": true }]  // enabled at deployment
 }
 ```
@@ -666,13 +749,13 @@ The fixture blocklist entry is inserted by `npm run db:seed:local` (`wrangler d1
 
 `test/helpers/sqlite-d1.ts`: wraps `node:sqlite` `DatabaseSync(':memory:')` in the subset of the D1 API the code uses — `prepare(sql).bind(...args)` returning `{ all(), first(), run() }` (async, D1 result shapes: `all()` → `{ results }`), and `batch(stmts)` running in a transaction. Applies every `migrations/*.sql` in order. The application code types its database as a narrow `Db` interface (`src/db.ts`) that both D1 and this adapter satisfy. Enable `PRAGMA foreign_keys = ON` in the adapter (D1 enforces foreign keys).
 
-| File | Cases |
-|---|---|
-| `test/markers.test.ts` | each row of the 4.2 table; label re-added after removal; label name case-insensitive; opt-out regex positives (`idle-agent-hub: no`, `IDLE-AGENT-HUB:no`, `- idle-agent-hub: no`, `> idle-agent-hub: no`, inside `<!-- -->`) and negatives (`idle-agent-hub: nothing`, `idle-agent-hub: now`, `idle-agent-hub: yes`, mid-sentence mention); badge detection with and without scheme, other host not matching; owner/name/number validation; `sanitizeText` removes bidi/zero-width/control chars and truncates |
-| `test/instruction.test.ts` | output equals template with URL filled; contains no `{`; invalid owner/name/number throw; a title argument does not exist in the API (signature check: exactly owner, name, number, origin) |
-| `test/collector.test.ts` | scenario a run(s) until the sweep ends → exact visible set; two runs needed for 55+ nodes, and nothing is deleted after the first (incomplete) page; repo cap 20; scenario b afterwards → removals; `SourceError` with `retryAfter` → `backoff_until` stored, next run `skipped`, cursor and rows unchanged; `SourceError` on the README stage → page rows kept, repos still `unchecked` stay invisible; `rateRemaining < 200` → backoff; `issueCount > 1000` → no sweep deletion; stale `verified_at` hidden after 6 h and purged after 7 d (inject `now`); README `gone` deletes the repo; `too_large` hides; missing `GITHUB_TOKEN` in github mode → `error` row, no fetch |
-| `test/graphql-source.test.ts` | with a fake `fetch`: request body has variables not interpolated owner/name; `Authorization` header present; non-2xx / `errors` / bad JSON → `SourceError`; 403 with `x-ratelimit-reset` and 429 with `retry-after` → correct `retryAfter`; error messages never contain the token |
-| `test/app.test.ts` | via `app.request()` with env `{ DB: adapter, SITE_ORIGIN, … }`: `/` 200, contains tagline, CSP header without `unsafe-inline`, escaped hostile title, no raw `<img src=x`, empty-state text when no tasks, instruction template printed once; `/api/tasks.json` shape and that each `instruction` contains its own URL only; unknown path 404 |
+| File                          | Cases                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test/markers.test.ts`        | each row of the 4.2 table; label re-added after removal; label name case-insensitive; opt-out regex positives (`idle-agent-hub: no`, `IDLE-AGENT-HUB:no`, `- idle-agent-hub: no`, `> idle-agent-hub: no`, inside `<!-- -->`) and negatives (`idle-agent-hub: nothing`, `idle-agent-hub: now`, `idle-agent-hub: yes`, mid-sentence mention); badge detection with and without scheme, other host not matching; owner/name/number validation; `sanitizeText` removes bidi/zero-width/control chars and truncates                                                                                                                                                                |
+| `test/instruction.test.ts`    | output equals template with URL filled; contains no `{`; invalid owner/name/number throw; a title argument does not exist in the API (signature check: exactly owner, name, number, origin)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `test/collector.test.ts`      | scenario a run(s) until the sweep ends → exact visible set; two runs needed for 55+ nodes, and nothing is deleted after the first (incomplete) page; repo cap 20; scenario b afterwards → removals; `SourceError` with `retryAfter` → `backoff_until` stored, next run `skipped`, cursor and rows unchanged; `SourceError` on the README stage → page rows kept, repos still `unchecked` stay invisible; `rateRemaining < 200` → backoff; `issueCount > 1000` → no sweep deletion; stale `verified_at` hidden after 6 h and purged after 7 d (inject `now`); README `gone` deletes the repo; `too_large` hides; missing `GITHUB_TOKEN` in github mode → `error` row, no fetch |
+| `test/graphql-source.test.ts` | with a fake `fetch`: request body has variables not interpolated owner/name; `Authorization` header present; non-2xx / `errors` / bad JSON → `SourceError`; 403 with `x-ratelimit-reset` and 429 with `retry-after` → correct `retryAfter`; error messages never contain the token                                                                                                                                                                                                                                                                                                                                                                                            |
+| `test/app.test.ts`            | via `app.request()` with env `{ DB: adapter, SITE_ORIGIN, … }`: `/` 200, contains tagline, CSP header without `unsafe-inline`, escaped hostile title, no raw `<img src=x`, empty-state text when no tasks, instruction template printed once; `/api/tasks.json` shape and that each `instruction` contains its own URL only; unknown path 404                                                                                                                                                                                                                                                                                                                                 |
 
 Manual verification before calling the prototype done (project rule: completion is checked in a real browser): run 10.2, open the page at desktop width and at 360 px width, check computed styles for the `hidden` buttons with JS disabled and enabled, copy an instruction, paste it, and confirm it is exactly the template with the right URL.
 
