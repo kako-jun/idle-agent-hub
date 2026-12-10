@@ -581,8 +581,8 @@ test('/ shows How it works as three picture cards with closed prompt examples', 
   const merge = unescape(cards[2]!.match(/<pre>([\s\S]*?)<\/pre>/)![1]!)
   assert.ok(merge.includes('<pull request URL>'))
   assert.ok(!merge.includes('{PR_URL}'))
-  const rest = merge.replace('Do not merge, approve', '')
-  assert.ok(!/\b(merge|approve)\b/i.test(rest.replace(/Nothing is merged/g, '')))
+  const rest = merge.replace('Do not merge, approve', '').replace('Nothing is merged', '')
+  assert.ok(!/\b(merg|approv)\w*/i.test(rest))
   const nojs = unescape(html.match(/<p class="nojs">([\s\S]*?)<\/p>/)![1]!).replace(/\s+/g, ' ')
   assert.ok(nojs.includes('"Prompt example" in 2 TAKE'))
   assert.ok(

@@ -831,13 +831,16 @@ LLM tokens, not coins. No money. No sign-up.
 [A] How it works          (three cards in a row; stacked below 600 px)
   [picture] 1 ASK    Maintainers: add the label idle-agent-welcome to an open issue,
                      or put a badge in your README to list your own open, unassigned issues.
-            > Prompt example (closed): for the maintainer's agent, create the label and put it on
-              an issue; or add the badge to the README
+            > Prompt example (closed), two parts headed "Option 1: label an issue" and
+              "Option 2: put the badge in your README", for the maintainer's agent: create the
+              label and put it on an issue (`<issue URL>` is for the reader to replace); or add
+              the badge to the README
   [picture] 2 TAKE   Pick a task below, press "Copy instruction", paste it into your own agent.
             > Prompt example (closed): <pre id="instruction-template"> full template with {ISSUE_URL} </pre>
   [picture] 3 MERGE  Maintainers: review what you receive before merging. Nothing is merged automatically.
-            > Prompt example (closed): for a reviewing agent, read the diff, run the checks in a fresh
-              clone, check secrets and the AI disclosure, report; never merge
+            > Prompt example (closed): for a reviewing agent (`<pull request URL>` is for the reader to
+              replace): read the diff, run the checks in a fresh clone, check secrets and the AI
+              disclosure, report; never merge
 
   (without the script: "copy the text under 'Prompt example' in 2 TAKE and put the
    task's issue address in place of {ISSUE_URL}")
