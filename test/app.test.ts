@@ -267,10 +267,14 @@ test('the hidden attribute is honoured by the stylesheet', async () => {
 test('centred text wraps evenly and the theme switch has room above the hero', async () => {
   const { readFileSync } = await import('node:fs')
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
-  assert.match(css, /\.tagline\s*\{[^}]*text-wrap:\s*balance/)
-  assert.match(css, /\.hero \.lede\s*\{[^}]*text-wrap:\s*balance/)
+  assert.match(css, /\.hero > p\s*\{[^}]*text-wrap:\s*balance/)
+  assert.match(css, /\.tagline\s*\{[^}]*max-inline-size:\s*min\(100%, 24em\)/)
   assert.match(css, /\.safeguards\s*\{[^}]*text-wrap:\s*pretty/)
   assert.match(css, /\.who-note\s*\{[^}]*text-wrap:\s*pretty/)
+  assert.match(
+    css,
+    /@media \(max-width: 599px\)\s*\{\s*\.safeguards,\s*\.who-note\s*\{[^}]*text-align:\s*start/,
+  )
   assert.match(css, /\.theme-button\s*\{[^}]*margin-block-end:\s*var\(--switch-gap\)/)
   assert.match(css, /\.theme-menu\s*\{[^}]*top:\s*calc\(100% - var\(--switch-gap\)\)/)
 })

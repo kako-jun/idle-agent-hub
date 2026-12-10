@@ -124,6 +124,10 @@ footer {
 
 .hero p {
   margin: 4px 0;
+}
+
+/* The short centred lines (tagline, purpose, audience) break into even lines; inherited by .tagline and .lede. */
+.hero > p {
   text-wrap: balance;
 }
 
@@ -158,9 +162,8 @@ footer {
 }
 
 .tagline {
-  max-inline-size: 36ch;
+  max-inline-size: min(100%, 24em);
   margin-inline: auto;
-  text-wrap: balance;
   color: var(--text);
   font-size: 22px;
   font-weight: 600;
@@ -173,13 +176,12 @@ footer {
 }
 
 .hero .lede {
-  max-inline-size: 44ch;
+  max-inline-size: min(100%, 28em);
   margin: 8px auto;
-  text-wrap: balance;
 }
 
 .hero .muted {
-  max-inline-size: 44ch;
+  max-inline-size: min(100%, 28em);
   margin-inline: auto;
 }
 
@@ -222,7 +224,7 @@ footer {
 }
 
 .safeguards {
-  max-inline-size: 62ch;
+  max-inline-size: min(100%, 34em);
   margin: 12px auto 0;
   text-align: center;
   text-wrap: pretty;
@@ -260,7 +262,7 @@ footer {
 }
 
 .who-note {
-  max-inline-size: 62ch;
+  max-inline-size: min(100%, 34em);
   margin: 8px auto 0;
   text-align: center;
   text-wrap: pretty;
