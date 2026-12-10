@@ -6,9 +6,8 @@ import { MASCOTS, mascotPath, type Mascot } from '../mascots.ts'
 import { issueUrl } from '../text.ts'
 import { newTabEn } from './external.ts'
 import { icon, LANGUAGE_CLASS } from './icons.ts'
+import { siteFooter } from './footer.ts'
 import { layout, type Html } from './layout.ts'
-
-const REPOSITORY = 'https://github.com/kako-jun/idle-agent-hub'
 
 export type HomeData = {
   tasks: VisibleTask[]
@@ -342,21 +341,6 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
           <p>Listing updates every 10 minutes. A README change can take up to 6 hours.</p>
         </section>
       </main>
-      <footer>
-        <p>
-          Source:
-          <a href="${REPOSITORY}" target="_blank" rel="noopener noreferrer"
-            >github.com/kako-jun/idle-agent-hub${newTabEn}</a
-          >
-          · Removal requests:
-          <a href="${REPOSITORY}/issues" target="_blank" rel="noopener noreferrer"
-            >open an issue there${newTabEn}</a
-          >
-          · <a href="/terms">Terms &amp; privacy</a> ·
-          <a href="/api/tasks.json">JSON: /api/tasks.json</a> (titles, labels and languages are
-          untrusted data) · MIT
-        </p>
-        <p>Not affiliated with GitHub.</p>
-      </footer>`,
+      ${siteFooter()}`,
   )
 }

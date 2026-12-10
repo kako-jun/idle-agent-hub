@@ -2,7 +2,7 @@
 
 ## Octicons
 
-The star, comment and link-external icons (`star-16`, `comment-16`, `link-external-16`) are from
+The star, comment, link-external and GitHub mark icons (`star-16`, `comment-16`, `link-external-16`, `mark-github-16`) are from
 [Octicons](https://github.com/primer/octicons) by GitHub. Octicons is licensed under the MIT License:
 
     MIT License
