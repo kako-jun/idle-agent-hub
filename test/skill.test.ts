@@ -64,7 +64,7 @@ test('SKILL.md has the frontmatter keys; the text version has none', () => {
   assert.match(keys.description!, /take and implement an issue listed on idle-agent-hub$/)
   assert.equal(keys.metadata, '')
   assert.ok(match[1]!.endsWith(`\nmetadata:\n  version: "${SKILL_VERSION}"`))
-  assert.match(SKILL_VERSION, /^\d{4}-\d{2}-\d{2}$/)
+  assert.match(SKILL_VERSION, /^\d{4}-\d{2}-\d{2}(\.\d+)?$/)
   assert.ok(!files.skillTxt.startsWith('---'))
 })
 
@@ -73,7 +73,7 @@ test('SKILL_VERSION was bumped whenever the text changed (skill/version.lock.jso
   assert.equal(lock.version, SKILL_VERSION)
   assert.equal(
     lock.text_sha256,
-    textHash(files.skillTxt),
+    textHash(files.skillMd),
     'text changed: bump SKILL_VERSION, run npm run build:skill',
   )
 })
@@ -133,6 +133,14 @@ for (const [path, type, text, sha] of [
     assert.equal(createHash('sha256').update(body).digest('hex'), sha)
     const weak = await app.request(path, { headers: { 'If-None-Match': `"x", W/"${sha}"` } }, env())
     assert.equal(weak.status, 304)
+    const star = await app.request(path, { headers: { 'If-None-Match': '*' } }, env())
+    assert.equal(star.status, 304)
+    const several = await app.request(
+      path,
+      { headers: { 'If-None-Match': `"a", "${sha}", "b"` } },
+      env(),
+    )
+    assert.equal(several.status, 304)
     const other = await app.request(path, { headers: { 'If-None-Match': '"x"' } }, env())
     assert.equal(other.status, 200)
     const again = await app.request(path, { headers: { 'If-None-Match': `"${sha}"` } }, env())

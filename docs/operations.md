@@ -51,7 +51,7 @@ LAN address the clipboard is unavailable, so the page selects the text for manua
 
 ## The skill
 
-**Always bump `SKILL_VERSION`** (the date) in `scripts/build-skill.ts` after changing `skill/post.md` or the instruction text in `src/instruction.ts`: `npm run build:skill` refuses to run, and the test fails, if the text changed and the version did not. Then in `scripts/build-skill.ts`, run `npm run build:skill`, and commit the four generated files (`skill/idle-agent-hub/SKILL.md`, `skill/idle-agent-hub.txt`, `src/skill-files.ts`, `skill/version.lock.json`). `npm test` fails if they differ. To check a deployment: `curl -sI https://idle-agent-hub.llll-ll.com/skill/SKILL.md` (headers `ETag` = SHA-256 of the body, `X-Skill-Version`); the body is the file of the deployed commit.
+**Always bump `SKILL_VERSION`** (the date, with an optional suffix for a second change on the same day, such as `2026-12-10.2`) in `scripts/build-skill.ts` after changing `skill/post.md` or the instruction text in `src/instruction.ts`: `npm run build:skill` refuses to run, and the test fails, if the text changed and the version did not. Then run `npm run build:skill`, and commit the four generated files (`skill/idle-agent-hub/SKILL.md`, `skill/idle-agent-hub.txt`, `src/skill-files.ts`, `skill/version.lock.json`). `npm test` fails if they differ. To check a deployment: `curl -sI https://idle-agent-hub.llll-ll.com/skill/SKILL.md` (headers `ETag` = SHA-256 of the body, `X-Skill-Version`); the body is the file of the deployed commit.
 
 ## Blocklist
 

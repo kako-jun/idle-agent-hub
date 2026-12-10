@@ -8,6 +8,8 @@ import { publicTemplate } from '../src/instruction.ts'
 
 /** Bump when the text changes: the date the skill text was last changed. */
 export const SKILL_VERSION = '2026-12-10'
+if (!/^\d{4}-\d{2}-\d{2}(\.\d+)?$/.test(SKILL_VERSION))
+  throw new Error('SKILL_VERSION: YYYY-MM-DD or YYYY-MM-DD.N')
 
 export const ISSUE_URL_PHRASE = '<the issue URL the user gave you>'
 
@@ -77,9 +79,9 @@ export function buildModule({ skillMd, skillTxt }: SkillFiles): string {
   ].join('\n')
 }
 
-/** The text without its own version, so that a text change shows even if only the version was left alone. */
-export function textHash(skillTxt: string): string {
-  return createHash('sha256').update(skillTxt.replaceAll(SKILL_VERSION, 'VERSION')).digest('hex')
+/** The whole SKILL.md (frontmatter included) with its version masked, so that any change shows if the version was left alone. */
+export function textHash(skillMd: string): string {
+  return createHash('sha256').update(skillMd.replaceAll(SKILL_VERSION, 'VERSION')).digest('hex')
 }
 
 export type VersionLock = { version: string; text_sha256: string }
@@ -87,7 +89,7 @@ export type VersionLock = { version: string; text_sha256: string }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = buildSkill()
   const lock = JSON.parse(readFileSync(here('skill/version.lock.json'), 'utf8')) as VersionLock
-  const hash = textHash(files.skillTxt)
+  const hash = textHash(files.skillMd)
   if (hash !== lock.text_sha256 && lock.version === SKILL_VERSION) {
     console.error(`The skill text changed: bump SKILL_VERSION (still ${SKILL_VERSION}).`)
     process.exit(1)
