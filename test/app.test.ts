@@ -650,7 +650,7 @@ test('every language colour class in LANGUAGE_CLASS exists in style.css with the
 })
 
 test('the terms page defines no unused icon symbols', async () => {
-  const html = await (await app.request('/terms')).text()
+  const html = await (await app.request('/terms', {}, env())).text()
   assert.ok(!html.includes('id="icon-star"') && !html.includes('id="icon-comment"'))
 })
 
