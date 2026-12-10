@@ -99,7 +99,8 @@ test('/ prints the template once; each task carries only its address', async () 
   assert.equal(count(unescape(html), 'I want to contribute to this issue'), 1)
   const template = unescape(html.match(/<pre id="instruction-template">([\s\S]*?)<\/pre>/)![1]!)
   const buttons = html.match(/<button[^>]*>/g)!
-  assert.equal(buttons.length, 2)
+  // Two tasks, plus the "Give this to your agent" Copy button.
+  assert.equal(buttons.length, 3)
   for (const button of buttons) assert.match(button, /\shidden[\s>]/)
   assert.equal(count(html, '<details hidden>'), 2)
   for (const id of [1, 2]) {
@@ -398,7 +399,11 @@ test('app.js: a refused copy selects the instruction, and the late toggle keeps 
   runInNewContext(readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), {
     document: {
       getElementById: (id: string) =>
-        id === 'copy-status' ? status : { textContent: 'Do {ISSUE_URL} now' },
+        id === 'copy-status'
+          ? status
+          : id === 'give-copy'
+            ? null
+            : { textContent: 'Do {ISSUE_URL} now' },
       querySelectorAll: (selector: string) => (selector === '.nojs' ? [] : [button]),
       createRange: () => ({ selectNodeContents() {} }),
     },

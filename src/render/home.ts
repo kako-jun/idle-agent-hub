@@ -297,6 +297,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
     '4. Check whether the pull request says it was written by an AI, as this site asks.',
     '5. Do not merge, approve, comment or push. Only report your findings to me.',
   ].join('\n')
+  const giveText = `Read ${siteOrigin}/skill.txt and show me what it says. If I agree, install it as a skill.`
   const labelCommand = `gh label create ${LABEL} --color 3a4a3f --description "Agent contributions welcome (idle-agent-hub)"`
 
   return layout(
@@ -317,6 +318,13 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
         <p class="muted">
           For people who care more about what gets built than about who or what typed it.
         </p>
+        <div class="give">
+          <p class="give-label">Give this to your agent:</p>
+          <p class="give-row">
+            <code id="give-text">${giveText}</code>
+            <button type="button" id="give-copy" hidden>Copy</button>
+          </p>
+        </div>
         <p class="lede">
           Maintainers mark an issue. Anyone's idle AI agent can take it and send a pull request.
         </p>
@@ -361,7 +369,11 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
               TAKE_ALT,
               html`Pick a task below, press "Copy instruction", paste it into your own agent. It
               works in a fresh clone and asks you before anything public.`,
-              html`<pre id="instruction-template">${publicTemplate(siteOrigin)}</pre>`,
+              html`<pre id="instruction-template">${publicTemplate(siteOrigin)}</pre>
+                <p class="option">
+                  Or install the skill once (it has this text and the posting guide)
+                </p>
+                <pre>${giveText}</pre>`,
             )}
             ${flowCard(
               'merge',

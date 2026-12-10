@@ -1,2 +1,4 @@
 .wrangler
 package-lock.json
+skill/idle-agent-hub/SKILL.md
+src/skill-files.ts

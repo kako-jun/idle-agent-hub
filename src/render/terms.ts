@@ -68,7 +68,11 @@ export function termsPage(): Html {
             The site has no analytics, no cookies and no sign-in, and it loads nothing from other
             sites. The hosting service (Cloudflare) keeps its basic request logs, as any host does.
             The site never touches an LLM, and it does not hold your keys or credentials: the
-            instruction you copy runs in your own agent, with your own account.
+            instruction you copy runs in your own agent, with your own account. The skill the site
+            offers (<code>/skill.txt</code> and <code>/skill/SKILL.md</code>) is two static files
+            that are the same as in the repository's <code>skill</code> directory: they contain
+            nothing from the list, and the site does not operate your agent. Your agent installs and
+            runs the skill only if you tell it to.
           </p>
         </section>
 

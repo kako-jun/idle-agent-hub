@@ -41,3 +41,29 @@ for (const button of document.querySelectorAll('button[data-url]')) {
     }
   })
 }
+
+// "Give this to your agent": a fixed sentence pointing at the fixed skill file.
+const giveButton = document.getElementById('give-copy')
+if (giveButton) {
+  const give = document.getElementById('give-text')
+  giveButton.hidden = false
+  giveButton.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(give.textContent)
+      giveButton.textContent = 'Copied'
+      status.textContent = 'The sentence for your agent is copied.'
+      clearTimeout(giveButton.resetTimer)
+      giveButton.resetTimer = setTimeout(() => {
+        giveButton.textContent = 'Copy'
+      }, 2000)
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(give)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      status.textContent =
+        'Copy failed. The text is selected: press Ctrl+C, or long-press and choose Copy.'
+    }
+  })
+}

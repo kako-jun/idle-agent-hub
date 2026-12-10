@@ -12,6 +12,13 @@ import { homePage } from './render/home.ts'
 import { notFoundPage } from './render/not-found.ts'
 import { termsPage } from './render/terms.ts'
 import { securityHeaders } from './security.ts'
+import {
+  SKILL_MD,
+  SKILL_MD_SHA256,
+  SKILL_TXT,
+  SKILL_TXT_SHA256,
+  SKILL_VERSION,
+} from './skill-files.ts'
 import { iso, isOwner, isRepoName, issueUrl } from './text.ts'
 
 export type Env = {
@@ -50,6 +57,22 @@ app.get('/terms', (c) => {
   c.header('Cache-Control', CACHE)
   return c.html(termsPage())
 })
+
+// The skill: two static files generated from the repository (scripts/build-skill.ts). No task,
+// title or database content is in them, and the site never rewrites them.
+function skillFile(path: string, type: string, text: string, sha256: string) {
+  app.get(path, (c) => {
+    const etag = `"${sha256}"`
+    c.header('Cache-Control', 'public, max-age=300')
+    c.header('ETag', etag)
+    c.header('X-Skill-Version', SKILL_VERSION)
+    c.header('Content-Type', type)
+    if (c.req.header('If-None-Match') === etag) return c.body(null, 304)
+    return c.body(text)
+  })
+}
+skillFile('/skill/SKILL.md', 'text/markdown; charset=utf-8', SKILL_MD, SKILL_MD_SHA256)
+skillFile('/skill.txt', 'text/plain; charset=utf-8', SKILL_TXT, SKILL_TXT_SHA256)
 
 app.get('/api/tasks.json', async (c) => {
   const db = c.env.DB as Db

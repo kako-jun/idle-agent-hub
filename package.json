@@ -13,6 +13,7 @@
     "dev:github": "wrangler dev --local --var COLLECTOR_SOURCE:github",
     "db:migrate:local": "wrangler d1 migrations apply idle-agent-hub --local",
     "db:seed:local": "wrangler d1 execute idle-agent-hub --local --file fixtures/seed-local.sql",
+    "build:skill": "node scripts/build-skill.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
