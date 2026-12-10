@@ -730,3 +730,43 @@ test('the stylesheet shows only the graph of the colour mode in use', async () =
     /data-color-mode='auto'\]\s*\.activity picture\.graph-dark[^{]*\{[^}]*display:\s*none/,
   )
 })
+
+test('the three palette blocks agree, and theme.js copes with bad or unusable storage', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { runInNewContext } = await import('node:vm')
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  const names = (selector: string) => {
+    const at = css.indexOf(selector)
+    const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at))
+    return [...body.matchAll(/--([a-z-]+):\s*([^;]+);/g)].map((m) => `${m[1]}: ${m[2]}`)
+  }
+  const light = names("html[data-color-mode='light']")
+  const auto = names("html[data-color-mode='auto']")
+  assert.ok(light.length > 5)
+  assert.deepEqual(auto, light)
+  const root = new Set(names(':root').map((line) => line.split(':')[0]))
+  for (const line of light) assert.ok(root.has(line.split(':')[0]), line)
+
+  const script = readFileSync(new URL('../public/theme.js', import.meta.url), 'utf8')
+  const run = (storage: unknown) => {
+    const root = { dataset: {} as Record<string, string> }
+    const sandbox = {
+      document: { documentElement: root, addEventListener() {} },
+      localStorage: storage,
+    }
+    runInNewContext(script, sandbox)
+    return root.dataset.colorMode
+  }
+  const stored = (value: string | null) => ({ getItem: () => value })
+  assert.equal(run(stored('light')), 'light')
+  assert.equal(run(stored('dark')), 'dark')
+  assert.equal(run(stored('auto')), 'auto')
+  assert.equal(run(stored('sepia')), 'auto')
+  assert.equal(run(stored(null)), 'auto')
+  const throwing = {
+    getItem() {
+      throw new Error('denied')
+    },
+  }
+  assert.equal(run(throwing), 'auto')
+})

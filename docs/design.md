@@ -804,7 +804,7 @@ A rate limit (429, or 403 with `retry-after` or no quota left, or `RATE_LIMITED`
 
 Capacity: 576 users and 432 repositories a day.
 
-**Serving.** `GET /graph/<owner>.svg` and `GET /graph/<owner>/<name>.svg` (lower-case) build an SVG from the stored digits only: one 8 px square per day in the colours `#161b22 #0e4429 #006d32 #26a641 #39d353`, no text, no style attributes, no links. `?weeks=26` gives the last 26 weeks (used on narrow screens). 404 (`no-store`) if there is no data, it is older than `GRAPH_MAX_AGE`, or the key is not wanted; otherwise `public, max-age=3600`. The check that the key is wanted looks up only that key's repositories, through the `(owner_lc, name_lc)` index. The page refers to it with a lazy `<img>`, so 200 tasks add 200 elements, not 70,000.
+**Serving.** `GET /graph/<owner>.svg` and `GET /graph/<owner>/<name>.svg` (lower-case) build an SVG from the stored digits only: one 8 px square per day in Primer's contribution colours (dark `#151b23 #033a16 #196c2e #2ea043 #56d364`; with `?theme=light` `#ebedf0 #aceebb #4ac26b #2da44e #116329`), no text, no style attributes, no links. `?weeks=26` gives the last 26 weeks (used on narrow screens); `?theme=light` the light palette, anything else the dark one (an `<img>` SVG cannot read the page's colour mode, so the page carries both, 6.7 and 7.3). 404 (`no-store`) if there is no data, it is older than `GRAPH_MAX_AGE`, or the key is not wanted; otherwise `public, max-age=3600`. The check that the key is wanted looks up only that key's repositories, through the `(owner_lc, name_lc)` index. The page refers to it with two lazy `<img>`, one per palette, of which CSS shows one, so 200 tasks add 400 elements, not 70,000; the hidden one is never fetched.
 
 ### 6.8 Excerpt and size estimate (`src/excerpt.ts`, `src/size.ts`, #19, #5)
 
@@ -844,19 +844,19 @@ Opt-out and the blocklist remove the task, and with it the claim and (at the nex
 
 ## 7. Pages and routes
 
-| Route                           | Response                       | Cache                  |
-| ------------------------------- | ------------------------------ | ---------------------- |
-| `GET /`                         | HTML, the task list (below)    | `public, max-age=60`   |
-| `GET /terms`                    | HTML, terms and privacy (7.4)  | `public, max-age=60`   |
-| `GET /api/tasks.json`           | JSON (below)                   | `public, max-age=60`   |
-| `GET /graph/<key>.svg`          | SVG of an activity graph (6.7) | `public, max-age=3600` |
-| `GET /badge.svg`                | static asset                   | asset default          |
-| `GET /hero/hero-<width>.webp`   | static assets (top artwork)    | asset default          |
-| `GET /badge/<mascot>.webp`      | static assets (4 mascots)      | asset default          |
-| `GET /style.css`, `GET /app.js` | static assets                  | asset default          |
-| `GET /robots.txt`               | static: allow all              |                        |
-| any other page path             | 404 HTML page (below)          | `no-store`             |
-| anything else                   | 404 plain text                 | `no-store`             |
+| Route                                           | Response                       | Cache                  |
+| ----------------------------------------------- | ------------------------------ | ---------------------- |
+| `GET /`                                         | HTML, the task list (below)    | `public, max-age=60`   |
+| `GET /terms`                                    | HTML, terms and privacy (7.4)  | `public, max-age=60`   |
+| `GET /api/tasks.json`                           | JSON (below)                   | `public, max-age=60`   |
+| `GET /graph/<key>.svg[?weeks=26][&theme=light]` | SVG of an activity graph (6.7) | `public, max-age=3600` |
+| `GET /badge.svg`                                | static asset                   | asset default          |
+| `GET /hero/hero-<width>.webp`                   | static assets (top artwork)    | asset default          |
+| `GET /badge/<mascot>.webp`                      | static assets (4 mascots)      | asset default          |
+| `GET /style.css`, `GET /app.js`                 | static assets                  | asset default          |
+| `GET /robots.txt`                               | static: allow all              |                        |
+| any other page path                             | 404 HTML page (below)          | `no-store`             |
+| anything else                                   | 404 plain text                 | `no-store`             |
 
 There are no POST routes and no forms. The scheduled handler is not reachable over HTTP in production (`/cdn-cgi/local/scheduled` exists only in `wrangler dev`).
 

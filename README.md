@@ -35,7 +35,7 @@ One skill for your agent, with two modes: **post** (how to write an issue that a
 
 ## Light and dark
 
-The page follows your system's colour scheme (GitHub's light and dark colours) and has an appearance menu at the top right to pick Light, Dark or Sync with system; the choice is kept in your browser.
+The page follows your system's colour scheme (GitHub's light and dark colours) and has an appearance menu at the top right to pick Light, Dark or Sync with system; the choice is kept in your browser. This needs one small script, `/theme.js`, which every page loads before it is drawn (it sets the colour mode and nothing else; without it the page still follows your system).
 
 ## Rules
 

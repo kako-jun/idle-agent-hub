@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const items = [...menu.querySelectorAll('[role="menuitemradio"]')]
   const isDark = () =>
     root.dataset.colorMode === 'dark' ||
-    (root.dataset.colorMode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+    (root.dataset.colorMode !== 'light' && !matchMedia('(prefers-color-scheme: light)').matches)
 
   const show = () => {
     const mode = root.dataset.colorMode
@@ -52,7 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   show()
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', show)
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', show)
   button.hidden = false
   button.addEventListener('click', () => (menu.hidden ? open() : close(true)))
   button.addEventListener('keydown', (event) => {
