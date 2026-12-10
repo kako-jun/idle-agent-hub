@@ -157,7 +157,8 @@ test('/ stays small and quick to render with 200 tasks', async () => {
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
   const html = String(await page)
-  assert.ok(Buffer.byteLength(html) < 640_000, `${Buffer.byteLength(html)} bytes`)
+  // Each graph is on the page in two palettes (#37), hence the room.
+  assert.ok(Buffer.byteLength(html) < 700_000, `${Buffer.byteLength(html)} bytes`)
 })
 
 test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
@@ -714,4 +715,18 @@ test('the colour mode: both palettes, theme.js first in head, one switch on ever
     assert.match(body, /<div id="theme-menu"[^>]*hidden>/, path)
     assert.ok(!/<style|\sstyle=|\son\w+="/.test(body), path)
   }
+})
+
+test('the stylesheet shows only the graph of the colour mode in use', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  assert.match(css, /picture\.graph-light[^{]*\{[^}]*display:\s*none/)
+  assert.match(
+    css,
+    /data-color-mode='light'\]\s*\.activity picture\.graph-dark[^{]*\{[^}]*display:\s*none/,
+  )
+  assert.match(
+    css,
+    /data-color-mode='auto'\]\s*\.activity picture\.graph-dark[^{]*\{[^}]*display:\s*none/,
+  )
 })

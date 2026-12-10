@@ -72,6 +72,25 @@ test('a user gets their own graph, an organisation the repository commits, label
   assert.ok(html.includes('Commits in Acme/tool'))
   assert.match(html, /<img src="\/graph\/alice\.svg" alt="[^"]+" loading="lazy" \/>/)
   assert.ok(html.includes('srcset="/graph/acme/tool.svg?weeks=26"'))
+  // Both palettes are on the page, each lazy; style.css shows the one that fits.
+  assert.match(html, /<img src="\/graph\/alice\.svg\?theme=light" alt="[^"]+" loading="lazy" \/>/)
+  assert.ok(html.includes('srcset="/graph/acme/tool.svg?theme=light&amp;weeks=26"'))
+  assert.equal(html.split('class="graph-light"').length, html.split('class="graph-dark"').length)
+})
+
+test('the graph has a light palette on ?theme=light and the dark one otherwise', async () => {
+  const db = await listed()
+  await runGraphCollector(db, new FakeGraphs(), NOW)
+  const dark = await (await request(db, '/graph/alice.svg')).text()
+  const light = await request(db, '/graph/alice.svg?theme=light')
+  assert.equal(light.status, 200)
+  assert.equal(light.headers.get('Content-Type'), 'image/svg+xml; charset=utf-8')
+  assert.equal(light.headers.get('Cache-Control'), 'public, max-age=3600')
+  const lightText = await light.text()
+  assert.ok(lightText.includes('#ebedf0') && !lightText.includes('#151b23'))
+  assert.ok(dark.includes('#151b23') && !dark.includes('#ebedf0'))
+  assert.equal(await (await request(db, '/graph/alice.svg?theme=other')).text(), dark)
+  assert.ok(graphSvg('0124', 53, 'light').includes('#116329'))
 })
 
 test('without data there is no graph and no label, and the tasks are there', async () => {

@@ -121,7 +121,13 @@ app.get('/graph/*', async (c) => {
   if (levels === null) return c.notFound()
   c.header('Content-Type', 'image/svg+xml; charset=utf-8')
   c.header('Cache-Control', 'public, max-age=3600')
-  return c.body(graphSvg(levels, c.req.query('weeks') === '26' ? 26 : 53))
+  return c.body(
+    graphSvg(
+      levels,
+      c.req.query('weeks') === '26' ? 26 : 53,
+      c.req.query('theme') === 'light' ? 'light' : 'dark',
+    ),
+  )
 })
 
 // A page is what a person opens: not the API, not a graph image, not a file other than HTML.

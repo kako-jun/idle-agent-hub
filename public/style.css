@@ -12,7 +12,6 @@
   /* The pictures are drawn for a dark page; in the light mode they sit on this as cards. */
   --art-bg: #0d1117;
   --art-text: #e6edf3;
-  --graph-pad: 0px;
   --radius: 6px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
@@ -28,7 +27,6 @@ html[data-color-mode='light'] {
   --muted: #59636e;
   --link: #0969da;
   --primary: #1f883d;
-  --graph-pad: 6px;
 }
 
 @media (prefers-color-scheme: light) {
@@ -479,11 +477,32 @@ ol {
   font-size: 12px;
 }
 
+.activity picture {
+  display: block;
+}
+
+/* The graph comes in both palettes; only the one for the mode in use is shown (and fetched). */
+.activity picture.graph-light,
+html[data-color-mode='light'] .activity picture.graph-dark {
+  display: none;
+}
+
+html[data-color-mode='light'] .activity picture.graph-light {
+  display: block;
+}
+
+@media (prefers-color-scheme: light) {
+  html[data-color-mode='auto'] .activity picture.graph-dark {
+    display: none;
+  }
+
+  html[data-color-mode='auto'] .activity picture.graph-light {
+    display: block;
+  }
+}
+
 .activity img {
   display: block;
-  padding: var(--graph-pad);
-  border-radius: var(--radius);
-  background: var(--art-bg);
   width: auto;
   max-width: 100%;
   height: auto;

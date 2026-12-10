@@ -13,7 +13,13 @@ import { SourceError, type GraphSource } from './github/source.ts'
 import { iso, isoBefore } from './text.ts'
 
 const LEVELS = /^[0-4]{1,371}$/
-const COLOURS = ['#151b23', '#033a16', '#196c2e', '#2ea043', '#56d364']
+// GitHub Primer's contribution scales. The image cannot read the page's colour mode, so the page
+// shows both (one hidden by CSS) and this picks by `?theme=`.
+const COLOURS = {
+  dark: ['#151b23', '#033a16', '#196c2e', '#2ea043', '#56d364'],
+  light: ['#ebedf0', '#aceebb', '#4ac26b', '#2da44e', '#116329'],
+}
+export type GraphTheme = keyof typeof COLOURS
 const CELL = 8
 const STEP = 10
 
@@ -84,7 +90,7 @@ export function readGraph(db: Db, key: string, now: Date): Promise<string | null
 }
 
 /** One square per day, a column per week. Built from the digits and constants only. */
-export function graphSvg(levels: string, weeks: number): string {
+export function graphSvg(levels: string, weeks: number, theme: GraphTheme = 'dark'): string {
   const days = LEVELS.test(levels) ? levels : ''
   const columns = Math.ceil(days.length / 7)
   const first = Math.max(0, columns - weeks)
@@ -94,7 +100,7 @@ export function graphSvg(levels: string, weeks: number): string {
   for (let day = first * 7; day < days.length; day += 1) {
     const x = (Math.floor(day / 7) - first) * STEP
     const y = (day % 7) * STEP
-    cells += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="2" fill="${COLOURS[Number(days[day])]}"/>`
+    cells += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="2" fill="${COLOURS[theme][Number(days[day])]}"/>`
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${cells}</svg>`
 }
