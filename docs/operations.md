@@ -24,9 +24,10 @@ for i in 1 2 3 4 5 6; do curl -s http://localhost:8787/cdn-cgi/local/scheduled; 
 Stop the server and run `timeout 900 npm run dev:b` with the same calls to see removals: closed
 issues, a removed label and a removed badge disappear, while labelled issues stay.
 
-The local database lives under `.wrangler/` and keeps its rows between runs. Until the first
-deployment the schema is edited in place (`migrations/0001_init.sql`), so delete `.wrangler/` if it
-was created before the schema changed.
+The local database lives under `.wrangler/` and keeps its rows between runs. The schema is
+deployed, so a change is a new file in `migrations/` (never an edit of an applied one); run
+`npm run db:migrate:local` again after pulling one. Production needs the same migration applied
+before the change is merged (see Deployment, step 6).
 
 Checks: `npm run check` (type check, tests, format).
 
@@ -103,6 +104,11 @@ mint takes.
    on the live site (issue #7).
 6. Workers Builds is connected to the repository (2026-12-09): a merge to `main` deploys the Worker.
    Migrations stay manual: apply them (step 2) before merging a change that needs a new schema.
+   **Order matters:** deploy the code first and `listVisibleTasks` selects columns that do not
+   exist yet, so the page, the JSON and the collector (its writes use the new columns) all fail until the migration is applied. Always run
+   `npx wrangler d1 migrations apply idle-agent-hub --remote` first (0002 adds `excerpt` and
+   `size_estimate`). Rollback: going back to older code is safe with the migration applied, because
+   the new columns are nullable and older code ignores them; no `DROP COLUMN` is needed.
    Preview branch builds are switched off in the dashboard (Settings, Builds, "Preview branch
    builds", turned off by kako-jun 2026-12-09), so a pull request gets no Workers Builds check;
    the `check` job (type check, tests, format) is the one that counts. Left on, they fail

@@ -67,6 +67,7 @@ app.get('/api/tasks.json', async (c) => {
       url: issueUrl(task.owner, task.name, task.number),
       title: task.title,
       labels: JSON.parse(task.labels_json) as string[],
+      size_estimate: task.size_estimate,
       comments: task.comment_count,
       stars: task.stars,
       language: task.primary_language,

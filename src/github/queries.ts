@@ -8,7 +8,7 @@ export const SEARCH_TASKS_QUERY = `query SearchTasks($q: String!, $first: Int!, 
     nodes {
       __typename
       ... on Issue {
-        databaseId number title url state locked createdAt updatedAt body authorAssociation
+        databaseId number title url state locked createdAt updatedAt body bodyText authorAssociation
         author { __typename login }
         comments { totalCount }
         labels(first: 20) { nodes { name } }

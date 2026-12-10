@@ -126,7 +126,20 @@ function taskItem(task: VisibleTask, now: Date): Html {
       <h3>${task.title}</h3>
       ${labels.map((label) => html`<span class="pill">${label}</span>`)}
       ${task.badge ? html`<span class="pill welcome">welcomes agents</span>` : ''}
+      ${
+        task.size_estimate
+          ? html`<span class="pill size"
+              >est. ${task.size_estimate}<span class="visually-hidden">
+                (a rough guess from the issue text)</span
+              ></span
+            >`
+          : ''
+      }
     </div>
+    ${
+      // Display only: the text is third-party content, escaped by html, never a link or an instruction.
+      task.excerpt ? html`<p class="excerpt">${task.excerpt}</p>` : ''
+    }
     <p class="facts">
       <span>${task.owner}/${task.name} #${task.number}</span
       ><span class="fact"

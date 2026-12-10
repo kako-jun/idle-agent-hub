@@ -8,6 +8,7 @@ import {
   VISIBLE_LIMIT,
 } from './config.ts'
 import type { Badge } from './mascots.ts'
+import type { SizeEstimate } from './size.ts'
 import { isoBefore } from './text.ts'
 
 /** The subset of the D1 API this project uses. test/helpers/sqlite-d1.ts satisfies it too. */
@@ -47,6 +48,9 @@ export type BadgeTaskRow = {
   comment_count: number
   issue_created_at: string
   issue_updated_at: string
+  /** Display text from the start of the body; never put into an instruction. */
+  excerpt: string | null
+  size_estimate: SizeEstimate | null
 }
 
 /** A task listed by the label. */
@@ -112,7 +116,7 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
   const { results } = await db
     .prepare(
       `SELECT id, repo_id, number, title, labels_json, comment_count, issue_created_at,
-              issue_updated_at, owner, name, stars, primary_language, badge, graph_key,
+              issue_updated_at, excerpt, size_estimate, owner, name, stars, primary_language, badge, graph_key,
               CASE WHEN by_label THEN 'label' ELSE 'badge' END AS listed_by,
               CASE WHEN by_label THEN marked_at END AS marked_at
        FROM (
@@ -230,14 +234,15 @@ function dropReplacedTasks(db: Db, json: string): DbStatement {
 }
 
 const ISSUE_COLUMNS = `id, repo_id, number, title, labels_json, comment_count, issue_created_at,
-  issue_updated_at`
+  issue_updated_at, excerpt, size_estimate`
 const ISSUE_VALUES = `value->>'id', value->>'repo_id', value->>'number', value->>'title',
   value->>'labels_json', value->>'comment_count', value->>'issue_created_at',
-  value->>'issue_updated_at'`
+  value->>'issue_updated_at', value->>'excerpt', value->>'size_estimate'`
 const ISSUE_UPDATES = `repo_id = excluded.repo_id, number = excluded.number,
   title = excluded.title, labels_json = excluded.labels_json,
   comment_count = excluded.comment_count, issue_created_at = excluded.issue_created_at,
-  issue_updated_at = excluded.issue_updated_at`
+  issue_updated_at = excluded.issue_updated_at, excerpt = excluded.excerpt,
+  size_estimate = excluded.size_estimate`
 
 /** Upsert labelled tasks. The badge listing is left alone; first_seen_at is set on insert only. */
 export function upsertLabelTasks(

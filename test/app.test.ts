@@ -121,6 +121,8 @@ test('/ stays small and quick to render with 200 tasks', async () => {
       comment_count: 2,
       issue_created_at: '2026-11-01T00:00:00Z',
       issue_updated_at: '2026-11-01T00:00:00Z',
+      excerpt: `${'An excerpt of what the issue asks for. '.repeat(6).slice(0, 200)}…`,
+      size_estimate: 'small',
       listed_by: 'label',
       marked_at: '2026-12-01T00:00:00Z',
       owner: 'example-org',
@@ -133,7 +135,7 @@ test('/ stays small and quick to render with 200 tasks', async () => {
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
   const html = String(await page)
-  assert.ok(Buffer.byteLength(html) < 450_000, `${Buffer.byteLength(html)} bytes`)
+  assert.ok(Buffer.byteLength(html) < 520_000, `${Buffer.byteLength(html)} bytes`)
 })
 
 test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
@@ -262,6 +264,7 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
       'url',
       'title',
       'labels',
+      'size_estimate',
       'comments',
       'stars',
       'language',
@@ -275,6 +278,9 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
     assert.equal(task.url, `https://github.com/example-org/tool/issues/${task.number}`)
     assert.deepEqual(task.instruction.match(/https:\/\/github\.com\/\S+/g), [task.url])
     assert.ok(!task.instruction.includes(task.title))
+    // The excerpt is for people on the page; it is not part of the JSON that agents read.
+    assert.ok(!('excerpt' in task))
+    assert.equal(task.size_estimate, 'small')
     assert.equal(task.repo_badge, true)
     assert.equal(task.repo_mascot, null)
   }
