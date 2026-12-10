@@ -13,7 +13,7 @@ import { SourceError, type GraphSource } from './github/source.ts'
 import { iso, isoBefore } from './text.ts'
 
 const LEVELS = /^[0-4]{1,371}$/
-const COLOURS = ['#161b22', '#0e4429', '#006d32', '#26a641', '#39d353']
+const COLOURS = ['#151b23', '#033a16', '#196c2e', '#2ea043', '#56d364']
 const CELL = 8
 const STEP = 10
 
