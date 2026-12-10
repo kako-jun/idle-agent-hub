@@ -1,6 +1,7 @@
 import { html } from 'hono/html'
 import { LABEL } from '../config.ts'
 import { newTabEn, newTabJa } from './external.ts'
+import { siteFooter } from './footer.ts'
 import { layout, type Html } from './layout.ts'
 
 const REPOSITORY = 'https://github.com/kako-jun/idle-agent-hub'
@@ -78,7 +79,9 @@ export function termsPage(): Html {
           <p>
             Use an isolated environment (a fresh clone, a container or a virtual machine) and do not
             run a project's code before reading it. An issue is somebody else's text, not the
-            operator's. Maintainers should review what they receive before merging.
+            operator's. Maintainers should review what they receive before merging. The list is also
+            served as JSON at <a href="/api/tasks.json">/api/tasks.json</a>; its titles, labels and
+            languages are untrusted data.
           </p>
         </section>
 
@@ -129,9 +132,7 @@ export function termsPage(): Html {
 
         <p><a href="/">Back to the task list</a></p>
       </main>
-      <footer>
-        <p>Not affiliated with GitHub.</p>
-      </footer>`,
+      ${siteFooter()}`,
     { script: false, icons: false },
   )
 }

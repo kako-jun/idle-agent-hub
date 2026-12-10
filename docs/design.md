@@ -908,9 +908,10 @@ LLM tokens, not coins. No money. No sign-up.
   Listing updates every 10 minutes. A README change can take up to 6 hours.
 
 [E] Footer
-  Source: github.com/kako-jun/idle-agent-hub · Removal requests: open an issue there
-  · Terms & privacy: /terms · JSON: /api/tasks.json (titles are untrusted data) · MIT
-  Not affiliated with GitHub.
+  [GitHub mark] kako-jun/idle-agent-hub     Terms & privacy · Removal requests · JSON API · Source
+  MIT · Not affiliated with GitHub.
+  (one `siteFooter()` in `src/render/footer.ts`, shared by /, /terms and the 404 page; the note that
+  the JSON's titles, labels and languages are untrusted data is on /terms, not in the footer)
 ```
 
 Behaviour of `public/app.js` (loaded with `<script src="/app.js" defer>`, no inline script):
@@ -924,7 +925,7 @@ Under the tagline of the page, one line says that the site never holds the visit
 
 ### 7.3 Visual design (`public/style.css`)
 
-Familiar to people who use GitHub, and plainly an unofficial, casual place. No GitHub logo, no Octocat, and "GitHub" is never part of the site's name or look; the footer says `Not affiliated with GitHub.` No emoji, no icon fonts, no gradients or glass effects on controls.
+Familiar to people who use GitHub, and plainly an unofficial, casual place. No Octocat, and "GitHub" is never part of the site's name or look. The one exception is the Octicons GitHub mark (inline SVG, `aria-hidden`, muted) beside the footer link to the repository on GitHub, since it identifies that link's target; the footer says `Not affiliated with GitHub.` It is laid out like GitHub's footer: a thin top rule, the mark and repository link on the left, a wrapping row of short links on the right (stacked and centred below 600 px), a muted line below; links are muted and turn `--link` blue on hover and focus. No emoji, no icon fonts, no gradients or glass effects on controls.
 
 - **Top artwork** (`public/hero/hero-{480,760,1520}.webp`, 16:9, edges faded to transparent so they melt into the page): replaces any row of mascots in the header. Shown at most 720 px wide with `srcset`/`sizes`, so the task list stays near the top. `alt` describes the picture. The `<h1>` is real text placed on the crossing point of the signal lines over a soft dark backing; at every width it stays over the crossing, and the font shrinks (`clamp(12px, 3.6vw, 26px)`) so that on a phone it fits the gap between the faces.
 - **How-it-works cards** (`public/flows/{ask,take,merge}-{320,640}.webp`, square): orange ("Help me out!") is always the one who asks, mint ("Contributions welcome!") the one who takes. Words stay in HTML, never in the picture. `<img>` has `width`/`height` 320, `srcset`, `loading="lazy"` and an `alt` describing the scene. Three columns, one column below 600 px. Each card ends with a closed `<details>` "Prompt example".

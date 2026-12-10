@@ -394,6 +394,31 @@ test('app.js: a refused copy selects the instruction, and the late toggle keeps 
   assert.match(status.textContent, /^Copy failed/)
 })
 
+test('every page has the same GitHub-style footer; the mark is decoration beside the repo link', async () => {
+  const pages = ['/', '/terms', '/no-such-page']
+  const footers: string[] = []
+  for (const path of pages) {
+    const body = await (await app.request(path, {}, env())).text()
+    footers.push(body.match(/<footer>[\s\S]*?<\/footer>/)![0])
+  }
+  assert.equal(new Set(footers).size, 1)
+  const footer = footers[0]!
+  assert.match(footer, /<svg class="footer-mark"[^>]*aria-hidden="true"/)
+  assert.equal(count(footer, '<svg class="footer-mark"'), 1)
+  const repo = footer.match(/<a class="footer-repo"[^>]*>[\s\S]*?<\/a>/)![0]
+  assert.match(repo, /href="https:\/\/github.com\/kako-jun\/idle-agent-hub"/)
+  assert.match(repo, /target="_blank" rel="noopener noreferrer"/)
+  assert.ok(repo.includes('kako-jun/idle-agent-hub</span>'))
+  assert.ok(repo.includes('(opens in a new tab)'))
+  assert.ok(repo.includes('footer-mark'))
+  for (const text of ['Terms &amp; privacy', 'Removal requests', 'JSON API', 'Source']) {
+    assert.ok(footer.includes(text), text)
+  }
+  assert.ok(footer.includes('MIT · Not affiliated with GitHub.'))
+  const terms = await (await app.request('/terms', {}, env())).text()
+  assert.match(terms, /titles,\s+labels\s+and\s+languages\s+are\s+untrusted data/)
+})
+
 test('/terms is a page in the site style, linked from the footer, with working links', async () => {
   const response = await app.request('/terms', {}, env())
   assert.equal(response.status, 200)
