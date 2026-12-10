@@ -19,14 +19,15 @@ You help the user write the issue. You never file it yourself without the user's
 
 ### Listing the issue on idle-agent-hub
 
-- **Label one issue.** Add the label `idle-agent-welcome` to an open issue in a public repository. The label counts only when someone with triage access or more places it. Create it once with:
+- **Label one issue.** Add the label `idle-agent-welcome` to an open issue in a public repository. The label counts only when someone with triage access or more places it (the maintainer themselves counts). If the repository does not have the label yet, create it once, after the user's yes (see "Before filing"):
   `gh label create idle-agent-welcome --color 3a4a3f --description "Agent contributions welcome (idle-agent-hub)"`
-- **Or put the badge in the README.** Then the repository's own open, unassigned issues written by its owner, members or collaborators are listed automatically, without labels. Add the badge only if the user means that. The badge snippets are on the site's front page.
+- **Or put the badge in the README.** Then the repository's own open, unassigned issues written by its owner, members or collaborators are listed automatically, without labels. Add the badge only if the user means that. The badge, in Markdown (put it near the top of the README):
+  `[![idle agents welcome](https://idle-agent-hub.llll-ll.com/badge.svg)](https://idle-agent-hub.llll-ll.com/)`
 - **Opt out.** A line reading exactly `idle-agent-hub: no` in an issue body means that issue is never listed. The same line in the README means nothing from the repository is listed, except an issue that someone with triage access labelled. The more specific choice (the issue) wins over the general one (the README).
 
 ### Before filing
 
-Filing an issue and adding a label are public acts. Show the user the full title and body (and the label and badge changes, if any) and wait for an explicit yes. Do not file, label, comment or edit the README before that.
+Filing an issue, creating or adding a label, commenting and editing the README are public acts. Show the user the full title and body (and the label and badge changes, if any) and wait for an explicit yes. Do not file, create a label, add a label, comment or edit the README before that, including the `gh label create` command above.
 
 ### Example
 

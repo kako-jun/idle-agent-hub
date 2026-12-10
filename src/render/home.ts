@@ -7,6 +7,7 @@ import { issueUrl } from '../text.ts'
 import { newTabEn } from './external.ts'
 import { icon, LANGUAGE_CLASS } from './icons.ts'
 import { siteFooter } from './footer.ts'
+import { SKILL_MD_SHA256, SKILL_VERSION } from '../skill-files.ts'
 import { layout, type Html } from './layout.ts'
 
 export type HomeData = {
@@ -297,7 +298,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
     '4. Check whether the pull request says it was written by an AI, as this site asks.',
     '5. Do not merge, approve, comment or push. Only report your findings to me.',
   ].join('\n')
-  const giveText = `Read ${siteOrigin}/skill.txt and show me what it says. If I agree, install it as a skill.`
+  const giveText = `Read ${siteOrigin}/skill/SKILL.md and show me what it says. If I agree, install it as a skill.`
   const labelCommand = `gh label create ${LABEL} --color 3a4a3f --description "Agent contributions welcome (idle-agent-hub)"`
 
   return layout(
@@ -322,7 +323,18 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
           <p class="give-label">Give this to your agent:</p>
           <p class="give-row">
             <code id="give-text">${giveText}</code>
-            <button type="button" id="give-copy" hidden>Copy</button>
+            <button
+              type="button"
+              id="give-copy"
+              aria-label="Copy the sentence for your agent"
+              hidden
+            >
+              Copy
+            </button>
+          </p>
+          <p class="give-alt">
+            Text to paste instead: <a href="/skill.txt">skill.txt</a>. Version
+            <code>${SKILL_VERSION} · ${SKILL_MD_SHA256.slice(0, 8)}</code>
           </p>
         </div>
         <p class="lede">

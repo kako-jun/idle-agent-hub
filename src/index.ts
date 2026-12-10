@@ -67,7 +67,10 @@ function skillFile(path: string, type: string, text: string, sha256: string) {
     c.header('ETag', etag)
     c.header('X-Skill-Version', SKILL_VERSION)
     c.header('Content-Type', type)
-    if (c.req.header('If-None-Match') === etag) return c.body(null, 304)
+    const sent = (c.req.header('If-None-Match') ?? '')
+      .split(',')
+      .map((v) => v.trim().replace(/^W\//, ''))
+    if (sent.includes(etag) || sent.includes('*')) return c.body(null, 304)
     return c.body(text)
   })
 }
