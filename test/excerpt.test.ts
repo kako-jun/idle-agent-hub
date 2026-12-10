@@ -6,6 +6,8 @@ import type { VisibleTask } from '../src/db.ts'
 import { listVisibleTasks } from '../src/db.ts'
 import { app } from '../src/index.ts'
 import { buildInstruction, INSTRUCTION_TEMPLATE } from '../src/instruction.ts'
+import { readFileSync } from 'node:fs'
+import { graphSvg } from '../src/graphs.ts'
 import { homePage } from '../src/render/home.ts'
 import { buildOpenIssuesQuery, SEARCH_TASKS_QUERY } from '../src/github/queries.ts'
 import { countItems, estimateSize } from '../src/size.ts'
@@ -18,8 +20,29 @@ const at = (ms: number) => new Date(START + ms)
 
 // makeExcerpt
 
-test('excerpt: plain text stays as it is, whitespace is squashed', () => {
-  assert.equal(makeExcerpt('  Please\n\n  add   a flag.\t'), 'Please add a flag.')
+test('excerpt: line breaks are kept, blank lines dropped, spaces squeezed', () => {
+  assert.equal(makeExcerpt('  Please\n\n  add   a flag.\t'), 'Please\nadd a flag.')
+  assert.equal(makeExcerpt('One\r\nTwo\rThree\n \t \nFour'), 'One\nTwo\nThree\nFour')
+  assert.equal(makeExcerpt('a   b\tc'), 'a b c')
+})
+
+test('excerpt: at most four lines, then an ellipsis', () => {
+  assert.equal(makeExcerpt('1\n2\n3\n4'), '1\n2\n3\n4')
+  assert.equal(makeExcerpt('1\n2\n3\n4\n5\n6'), '1\n2\n3\n4…')
+})
+
+test('excerpt: the 200 characters count the line breaks, and the cut can fall on one', () => {
+  const lines = Array.from({ length: 4 }, () => 'w'.repeat(70)).join('\n')
+  const cut = makeExcerpt(lines)!
+  assert.ok(cut.endsWith('…'))
+  assert.ok(Array.from(cut).length <= EXCERPT_LENGTH + 1)
+  assert.ok(cut.includes('\n'))
+  const emoji = makeExcerpt(`${'😀'.repeat(150)}\n${'😀'.repeat(150)}`)!
+  assert.ok(!/[\ud800-\udfff]/.test(emoji.replace(/[\u{10000}-\u{10ffff}]/gu, '')))
+})
+
+test('excerpt: hidden characters cannot hide an address or a line break', () => {
+  assert.equal(makeExcerpt('See ht\u200btps://example.com/x\u202e\nnext'), 'See\nnext')
 })
 
 test('excerpt: nothing left means null', () => {
@@ -176,7 +199,7 @@ test('without bodyText (the badge scan) the Markdown body stands in, cleaned', a
     '## Plan\n\nUse **bold** and `code`, write to a@b.example.\n\n[1]: https://x.example/'
   const { db } = await collect({ body, bodyText: undefined })
   assert.deepEqual(stored(db), [
-    { excerpt: 'Plan Use bold and code, write to', size_estimate: 'small' },
+    { excerpt: 'Plan\nUse bold and code, write to', size_estimate: 'small' },
   ])
 })
 
@@ -195,7 +218,7 @@ test('an issue with a size label and an empty body still gets its size', async (
 test('excerpt: emphasis, code marks, headings, references and e-mail addresses go', () => {
   assert.equal(
     makeExcerpt('# Title\n**bold** `code` ~~x~~ mail me@x.example'),
-    'Title bold code x mail',
+    'Title\nbold code x mail',
   )
   assert.equal(makeExcerpt('see [1] and\n[1]: https://x.example'), 'see [1] and')
 })
@@ -322,6 +345,9 @@ function task(patch: Partial<VisibleTask>): VisibleTask {
   }
 }
 
+const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+const count = (text: string, part: string) => text.split(part).length - 1
+
 const page = async (t: VisibleTask) =>
   String(
     await homePage({
@@ -351,13 +377,78 @@ test('no excerpt and no estimate: nothing is drawn', async () => {
   assert.ok(!html.includes('est. '))
 })
 
-test('the size shows as a pill that says it is a rough guess', async () => {
-  const html = await page(task({ size_estimate: 'medium' }))
+test('the size shows as a three-dot meter and a plain word, saying it is a rough guess', async () => {
+  for (const [size, word, on] of [
+    ['small', 'Small task', 1],
+    ['medium', 'Medium task', 2],
+    ['large', 'Large task', 3],
+  ] as const) {
+    const html = await page(task({ size_estimate: size }))
+    const block = /<p class="size"[^]*?<\/p>/.exec(html)![0]
+    assert.ok(block.includes(`${word}<span`), block)
+    assert.equal(count(block, 'class="dot on"'), on)
+    assert.equal(count(block, 'class="dot"'), 3 - on)
+    assert.ok(block.includes('title="a rough guess from the issue text"'))
+    assert.match(
+      block,
+      /<span\s+class="visually-hidden"\s*>\s*\(a rough guess from the issue text\)/,
+    )
+    assert.ok(!/token/i.test(block))
+    assert.ok(!html.includes('est. '))
+  }
+})
+
+test('the excerpt keeps its line breaks as text; CSS shows them', async () => {
+  const html = await page(task({ excerpt: 'First line\nSecond line' }))
+  assert.ok(html.includes('<p class="excerpt">First line\nSecond line</p>'))
+  assert.match(css, /\.excerpt\s*\{[^}]*white-space:\s*pre-line/)
+})
+
+test("every card has a mascot with words: the badge's own, or the orange one for a label", async () => {
+  const label = await page(task({ badge: null }))
+  assert.ok(label.includes('src="/badge/orange.webp"'))
+  assert.ok(label.includes('<p class="speech">Agent contributions welcome</p>'))
+  assert.ok(!label.includes('welcomes agents'))
+  const badge = await page(task({ badge: 'navy' }))
+  assert.ok(badge.includes('src="/badge/navy.webp"'))
+  assert.ok(badge.includes('<p class="speech">Spare tokens?</p>'))
+  assert.match(css, /\.speech::after/)
+})
+
+test('facts: a quiet line when nobody else is on it, the primary action and the reassurance', async () => {
+  const none = await page(task({ comment_count: 0 }))
+  assert.ok(none.includes('<p class="alone">No one else is on this yet.</p>'))
+  const some = await page(task({ comment_count: 4 }))
+  assert.ok(!some.includes('No one else is on this yet.'))
+  for (const html of [none, some]) {
+    assert.ok(
+      html.includes('Paste it into your own agent. It asks you before anything goes public.'),
+    )
+    assert.match(html, /<a class="text-link" href="[^"]+"[^>]*>Open issue/)
+    assert.ok(!html.includes('class="button"'))
+    assert.ok(html.includes('Copy instruction'))
+  }
+})
+
+test('the graph box keeps its natural size and is captioned with the requester', async () => {
+  const html = await page(task({ graph_key: 'alice' }))
+  assert.ok(html.includes('<figcaption class="activity-label">'))
+  assert.ok(html.includes('example-org&#39;s activity'))
   assert.match(
-    html,
-    /<span class="pill size"\s*>est\. medium<span class="visually-hidden">\s*\(a rough guess from the issue text\)<\/span\s*>\s*<\/span\s*>/,
+    css,
+    /\.activity img\s*\{[^}]*width:\s*auto[^}]*max-width:\s*100%|\.activity img\s*\{[^}]*max-width:\s*100%[^}]*width:\s*auto/,
   )
-  assert.ok(!/token/i.test(/<span class="pill size"[^]*?<\/span\s*>\s*<\/span\s*>/.exec(html)![0]))
+  assert.match(css, /\.activity\s*\{[^}]*width:\s*fit-content/)
+  const svg = graphSvg('0'.repeat(7 * 53), 53)
+  assert.match(svg, /<svg[^>]* width="\d+" height="\d+"/)
+})
+
+test('after the list, a row invites maintainers to the section on listing an issue', async () => {
+  const html = await page(task({}))
+  assert.ok(html.includes('Have an issue an idle agent could take? Add the label or a badge.'))
+  assert.ok(html.includes('<a href="#list-your-issue">List your issue</a>'))
+  assert.ok(html.includes('<h2 id="list-your-issue">'))
+  assert.ok(html.indexOf('class="invite"') > html.indexOf('class="tasks"'))
 })
 
 test('the excerpt never reaches the instruction, the template or the JSON', async () => {

@@ -785,11 +785,11 @@ Both are computed in `readIssue` (`src/markers.ts`) from the text of the issue: 
 **Excerpt** (`makeExcerpt(text)`; third-party text, shown but never acted on):
 
 1. Take only the first 600 code points of the text (a body may be 65 KB; the rest is never copied or scanned).
-2. `sanitizeText` (9.1): invisible, zero-width and direction-changing characters go first, so that they cannot hide an address from the next step; whitespace is squashed.
+2. Invisible, zero-width and direction-changing characters go first (the same set as `sanitizeText`, 9.1, so that they cannot hide an address from the next step), but **line breaks are kept**: `\r\n` and `\r` become `\n`, tabs become spaces.
 3. Remove Markdown images `![..](..` and keep only the text of links `[text](..`, remove tags and autolinks (`<` + a letter or `/` or `!` … `>`; `a < b` stays), and remove addresses that start with `scheme://` or `www.` and e-mail addresses (a bare domain, `javascript:` or `mailto:` text can remain, but it is plain text and never becomes a link), and the leftovers of emphasis, code marks, headings and reference definitions (`**`, `__`, `~~`, backticks, `#`, `[1]:`). HTML comments are removed first (also ones containing `>`; an unclosed one drops the rest of the kept text). Not handled, because the excerpt is only a glance: tables (`|` stays), the language name after a code fence, and character references such as `&amp;`, which show as typed (the page escapes them again, so they are inert). All patterns are linear.
-4. Nothing left: `NULL`. At most 200 code points: kept as is. Longer: cut at 200 code points, at the last space instead if that keeps at least 120 (Japanese and other unspaced text is cut at 200), and `…` is added. A surrogate pair is never split.
+4. Then each line is squeezed (runs of spaces become one, ends trimmed) and empty lines are dropped, so single line breaks survive and blank lines do not. Nothing left: `NULL`. At most 4 lines are kept (`…` is added when more were dropped), joined with `\n`. At most 200 code points counting each `\n` as one: kept as is. Longer: cut at 200 code points, at the last space or line break instead if that keeps at least 120 (Japanese and other unspaced text is cut at 200), and `…` is added. A surrogate pair is never split.
 
-The page prints it as `<p class="excerpt">` through `hono/html` escaping: text only, never a link, never Markdown or HTML. It is **not** in `/api/tasks.json` (that JSON is what agents read; the text is for people choosing a task), and it is **not** in the copied instruction (`src/instruction.ts` has no access to it; the title is not in it either). Tests pin all three.
+The page prints it as `<p class="excerpt">` through `hono/html` escaping: text only, never a link, never Markdown or HTML. CSS shows the line breaks (`white-space: pre-line`) and clamps to 4 lines. It is **not** in `/api/tasks.json` (that JSON is what agents read; the text is for people choosing a task), and it is **not** in the copied instruction (`src/instruction.ts` has no access to it; the title is not in it either). Tests pin all three.
 
 **Size estimate** (`estimateSize(labels, text, markdown)`, a pure function, rule v1): label names are compared without case, and `-`, `_` and spaces alike. A label of the small kind (`good first issue`, `good first bug`, `first timers only`, `easy`, `trivial`, `typo`, `beginner`, `beginner friendly`, `starter`, `low hanging fruit`) gives `small`; one of the large kind (`epic`, `large`, `major`, `breaking`, `breaking change`, `big`, `xl`) gives `large`; both kinds together are ignored. Otherwise the text decides: no visible character at all gives `NULL` (a guess from nothing would mislead); `large` if the text is over 2,000 UTF-16 code units (JavaScript `length`) or there are 8 or more list items; `small` if it is under 400 of them and has at most 2 list items; else `medium`. List items (bullets `-` `*` `+`, numbered `1.` `1)`, checklists `- [ ]`) are counted in the first 5,000 characters of the Markdown `body`, because the plain text has lost the markers (for a badge listing the text is the Markdown itself, so its length includes the markup). Only the result is stored. It is a mechanical guess: it says nothing about tokens, and the page says "est." and, for screen readers, "a rough guess from the issue text". It also appears in the JSON as `size_estimate` (a fixed value, not third-party text). What is not built yet (policy display, reported real usage, correcting the guess) stays in #5.
 
@@ -846,7 +846,7 @@ A "page path" is an unknown path asked for with `GET` or `HEAD` that is not unde
 
 ### 7.2 The page (`/`)
 
-Single page, top to bottom. All text visible without hovering; the only collapsible elements are each task's instruction and the closed "Prompt example" of each How-it-works card (`<details>`). The instruction is printed once, in the TAKE card of section A; tasks carry only their issue address, so 200 tasks stay under 520 KB, also when every task has a full excerpt.
+Single page, top to bottom. All text visible without hovering; the only collapsible elements are each task's instruction and the closed "Prompt example" of each How-it-works card (`<details>`). The instruction is printed once, in the TAKE card of section A; tasks carry only their issue address, so 200 tasks stay under 640 KB (each card carries a mascot picture and its words), also when every task has a full excerpt.
 
 ```
 [ top artwork: four mascots in the corners, signal lines crossing in the middle ]
@@ -870,23 +870,38 @@ LLM tokens, not coins. No money. No sign-up.
 
   (without the script: "copy the text under 'Prompt example' in 2 TAKE and put the
    task's issue address in place of {ISSUE_URL}")
-[B] Tasks (N)                         last check: 2026-12-09 10:00 UTC (ok)
-  Title of the issue (plain text)  (docs) (tests) (welcomes agents) (est. small)     [mascot 64 px]
-  First ~200 characters of the issue text, plain text (muted; nothing if there is none)
-      (the pill says "est."; a visually hidden "(a rough guess from the issue text)" follows it)
-  owner/name #12  [star] 10  [colour dot] TypeScript  [comment] 3  labelled 2 days ago
-      (icons are Octicons star and comment, inline SVG `<use>` of symbols defined once in `layout`; the colour dot is a class from `style.css` for a fixed list of languages, neutral grey for others; each number has a visually hidden "stars" / "comments" before it; from 1,000 counts read 1.2k, 15k)
-      (badge listing: "opened 2 days ago, listed by the README badge")
-  https://github.com/owner/name/issues/12     (only without the script)
-  Contributions by owner          (organisation: "Commits in the owner/name repository")
-  [ activity graph ]              (nothing at all, label included, without data)
-  [ Copy instruction ]  [ Open issue ]
-  Show instruction             (<details>, filled by the script)
-  ─────
+[B] Tasks (N)                                   last check: 2026-12-09 10:00 UTC (ok)
+    (small muted header row; the two parts stack on phones)
+  ┌ [mascot 72 px]   Title of the issue (17 px, semibold)  (docs) (tests) (welcomes agents)
+  │ ┌──────────────┐ The ask: the first ~200 characters of the issue, text colour, 15 px,
+  │ │ speech bubble│ line breaks kept, at most 4 lines, max 68ch (nothing if there is none)
+  │ └──────────────┘ ●●○ Medium task        (three dots, 1 to 3 filled, plain word)
+  │                  owner/name #12 · [star] 10 · [colour dot] TypeScript · [comment] 3 · labelled 2 days ago
+  │                  No one else is on this yet.          (only with 0 comments)
+  │                  ┌──────────────────────────┐
+  │                  │ [ activity graph, natural size ] │   (box with a caption; nothing at all without data)
+  │                  │ owner's activity                  │
+  │                  └──────────────────────────┘
+  │                  https://github.com/owner/name/issues/12    (only without the script)
+  │                  [ Copy instruction ]  Open issue [external icon]
+  │                  Paste it into your own agent. It asks you before anything goes public.
+  │                  Show instruction            (<details>, filled by the script)
+  └ ─────
   …
-  (empty state: "No tasks yet. Maintainers: see 'List your issue' below.")
+  [mascot 48 px]  Have an issue an idle agent could take? Add the label or a badge.  List your issue
+  (empty list: "No tasks yet." and the same row)
+    Left column on a wide screen: the mascot with its speech bubble (the badge's own words, e.g.
+    "Help me out!", or for a label-only listing the orange mascot and "Agent contributions welcome");
+    right column: everything else. On phones everything stacks and the mascot (48 px) sits beside
+    the title.
+    (the size dots carry a `title` and a visually hidden "(a rough guess from the issue text)";
+    icons are Octicons star and comment, inline SVG `<use>` of symbols defined once in `layout`; the colour dot is a class from `style.css` for a fixed list of languages, neutral grey for others; each number has a visually hidden "stars" / "comments" before it; from 1,000 counts read 1.2k, 15k;
+    badge listing: "opened 2 days ago, listed by the README badge";
+    an organisation's graph is captioned "Commits in owner/name")
+    Reserved for #28: a line for "someone has taken this" goes in the card body between the facts
+    line and the graph box. Nothing is rendered for it yet.
 
-[C] List your issue (maintainers)
+[C] List your issue (maintainers)      (<h2 id="list-your-issue">, the target of the row after the list)
   One issue: add the label.
     1. Create the label: <pre>gh label create …</pre>
     2. Add it to an open issue. Only labels placed by someone with triage access count.
@@ -930,11 +945,12 @@ Familiar to people who use GitHub, and plainly an unofficial, casual place. No G
 - **How-it-works cards** (`public/flows/{ask,take,merge}-{320,640}.webp`, square): orange ("Help me out!") is always the one who asks, mint ("Contributions welcome!") the one who takes. Words stay in HTML, never in the picture. `<img>` has `width`/`height` 320, `srcset`, `loading="lazy"` and an `alt` describing the scene. Three columns, one column below 600 px. Each card ends with a closed `<details>` "Prompt example".
 - Colours: page `#0d1117`, panels `#161b22`, borders `#30363d`, text `#e6edf3`, muted `#8b949e`, links `#2f81f7`, primary button `#238636` with white text. Text contrast is at least 4.5:1 (a test computes it).
 - Font: the system sans-serif stack, 14 px, line-height 1.5. Monospace only for commands, snippets and the instruction text.
-- 6 px radius. The task list is one bordered box with a header row (`N tasks`, last check) and a border between rows, like an issue list. Labels and `welcomes agents` are rounded outline pills.
-- Buttons: "Copy instruction" is the primary button, "Open issue" a secondary one; at least 44 px tall; `:focus-visible` 2 px outline. The external-link icon is 1em, in the text colour, after the label.
+- 6 px radius. The task list is one bordered box with a header row (`Tasks (N)` left, last check right, small and muted; stacked on phones) and a border between rows, like an issue list. Labels and `welcomes agents` are rounded outline pills.
+- Task card (#27): think of a person asking a favour. Padding 24 px (16 px under 600 px); 12 px between title, ask, size, facts and graph, 16 px before the actions. Wide screens: a grid of a 200 px column (mascot 72 px and a speech bubble made of a border, `::before`/`::after` triangles, panel colour) and the main column; phones: one column, mascot 48 px beside the title. Title 17 px semibold in the text colour; the ask in the text colour, 15 px, line-height 1.6, at most 68ch, `white-space: pre-line`, clamped to 4 lines. Size: three dots (green when filled) and "Small / Medium / Large task". Facts muted, 12 px. The graph sits in a small bordered box at its natural size (`width: auto; max-width: 100%`, box `fit-content`) with a caption; it is never stretched to the buttons. No emoji, shadows, gradients or motion.
+- Buttons: "Copy instruction" is the primary (green) button, at least 44 px tall; "Open issue" is a text link (no border, 44 px tall hit area) with the external-link icon, then one muted sentence of reassurance and the small "Show instruction" link; `:focus-visible` 2 px outline. The external-link icon is 1em, in the text colour, after the label.
 - Layout: one column, at most 1012 px, padding 16 px; nothing overflows horizontally at 360 px; long titles and repository names wrap (`overflow-wrap: anywhere`).
-- Graph: below the task's facts, its label visible above it. Under 600 px the 26-week variant is used (`<picture>`).
-- Mascots: every `<img>` has `alt` text carrying the lettering; in "List your issue" it also describes the mascot. A task whose repository uses a mascot shows it 64 px at the right of the row; its `alt` is the lettering. The text badge shows no mascot. `welcomes agents` appears for any badge. In the JSON, `repo_badge` is true for any badge and `repo_mascot` is `mint`, `silver`, `navy`, `orange` or `null`.
+- Graph: below the task's facts, in its box, caption below ("<owner>'s activity"). Under 600 px the 26-week variant is used (`<picture>`).
+- Mascots: every `<img>` has `alt` text carrying the lettering; in "List your issue" it also describes the mascot. Every task card shows a mascot: the repository's own (72 px) with its lettering as the speech, or, for the text badge and for a label-only listing, the orange one with "Agent contributions welcome". The picture there has an empty `alt` (decorative): the words next to it are real text. The row after the list has a 48 px mint mascot, also decorative. `welcomes agents` appears for any badge. In the JSON, `repo_badge` is true for any badge and `repo_mascot` is `mint`, `silver`, `navy`, `orange` or `null`.
 - Badge SVG (`public/badge.svg`): two-part flat badge, left `idle agents` on `#30363d`, right `welcome` on `#238636`, 20 px tall, no gradient.
 
 ### 7.4 Terms and privacy (`/terms`, `src/render/terms.ts`)
@@ -1108,7 +1124,7 @@ To check on a phone from another machine: `wrangler dev --ip 0.0.0.0` and open t
 
 ### 10.3 Fixtures
 
-`fixtures/scenario-a.json` and `fixtures/scenario-b.json`: arrays of **search nodes in the exact shape of 6.3**, plus `badgeRepos` (repository search results), `rendered` (per `owner/name`, the images GitHub would display), `issues` (open issues per `owner/name`, in the shape of the 6.4 scan) and a `readmes` map keyed by `owner/name` (`{ "found": [texts] } | "missing" | "too_large" | "gone"`). All names are synthetic (`example-org`, `example-user`, `sample-project`, …); no real users. Issue nodes carry `bodyText` next to `body`; a few scenario-a issues have a longer or Japanese text, a hostile tag and a `good first issue` label, to see the excerpt and the size pill.
+`fixtures/scenario-a.json` and `fixtures/scenario-b.json`: arrays of **search nodes in the exact shape of 6.3**, plus `badgeRepos` (repository search results), `rendered` (per `owner/name`, the images GitHub would display), `issues` (open issues per `owner/name`, in the shape of the 6.4 scan) and a `readmes` map keyed by `owner/name` (`{ "found": [texts] } | "missing" | "too_large" | "gone"`). All names are synthetic (`example-org`, `example-user`, `sample-project`, …); no real users. Issue nodes carry `bodyText` next to `body`; a few scenario-a issues have a longer or Japanese text, a hostile tag and a `good first issue` label, to see the excerpt and the size meter.
 
 Scenario a (expected result in brackets):
 
@@ -1256,7 +1272,7 @@ test/collector.test.ts  test/app.test.ts  test/graphs.test.ts
 - 外す仕組み: 閉じた・ロック・本文の `no`・ブロックリスト・確認が古い（ラベル6時間、バッジ24時間）ものは表示しない。バッジを外すとバッジ分は消え、ラベル分は残る。各募集は「どちらで載ったか」を覚えていて、片方の収集が失敗・不完全でも、もう片方の掲載は消さない。バッジ用の検索は候補を足すだけで、削除の根拠にしない。
 - 指示文には Issue のタイトルを一切入れない（URL だけ）ので、タイトル経由のプロンプトインジェクションは入らない。全文は8章。Issue 本文はデータ扱い、新しいクローンで作業（サンドボックスが無ければプロジェクトのコードを動かす前に人間の同意）、「完了」の条件が曖昧なら止まって質問案を見せる、チェックを実行、考えを見ていない別のレビュー担当による確認（最大3巡）、公開前に人間の確認、AI 利用の開示。
 - README バッジはマスコット4人（mint「Contributions welcome!」丁寧なお願い／silver「PRs welcome!」明るく歓迎／navy「Spare tokens?」気が向いたら／orange「Help me out!」本当に困っている）か文字バッジの、どれでもよい。画像として表示されるときだけ数える（Markdown は自前で解析せず、GitHub が表示用に作った HTML の画像を見る。コードやコメントの中、ただの URL は数えない。数えるのはリポのページに表示される README だけ）。一覧の各募集には、そのリポが README に貼った子を小さく表示する（複数あれば先に出た方。文字バッジは子なし）。
-- 各募集には、課題本文の先頭約200文字の抜粋（表示専用の平文。URL・タグ・Markdown のリンク/画像の残骸・不可視文字は除去。リンクにしない・Markdown/HTML として解釈しない）と、題名・ラベル・本文の長さ・箇条書きの数から機械的に推測した規模（`est. small/medium/large`、トークン数は言わない）を出す。抜粋は指示文にも JSON にも入れない。どちらも課題の行と一緒に保存するので、課題が一覧から消えるときに同時に消える。収集の呼び出し回数と D1 文の数は変わらない（6.8）。
+- 各募集には、課題本文の先頭約200文字（最大4行、改行は保つ）の抜粋（表示専用の平文。URL・タグ・Markdown のリンク/画像の残骸・不可視文字は除去。リンクにしない・Markdown/HTML として解釈しない）と、題名・ラベル・本文の長さ・箇条書きの数から機械的に推測した規模（3つの点のメーターと「Small / Medium / Large task」、トークン数は言わない）を出す。抜粋は指示文にも JSON にも入れない。どちらも課題の行と一緒に保存するので、課題が一覧から消えるときに同時に消える。収集の呼び出し回数と D1 文の数は変わらない（6.8）。
 - 秘密なしでフィクスチャを使って手元で全経路を確かめられる。実データは持ち主の読み取り専用トークンを `.dev.vars` に置いて確かめる。
 - 確認できなかったこと: 未認証 GraphQL の可否（トークン必須の設計なので影響なし）、Cloudflare 上での cron 1回の CPU（手元の計測は通常約3ms、長い本文で約8ms、全入力が上限なら約21ms で無料枠の 10ms を超える。途中で打ち切られても進んだ分は残り、同じ仕事を繰り返し続けない）、README 検索の網羅性と反映の速さ（見つからないリポは載らないだけで安全側）。
 - 持ち主に決めてほしいこと（既定値あり）: ドメイン、bot が付けたラベルの扱い、README 再確認の間隔、Workers の無料/有料、試しに使う Issue、fork のバッジの扱い。（README バッジの意味は決定済み。）

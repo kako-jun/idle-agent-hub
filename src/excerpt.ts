@@ -1,5 +1,3 @@
-import { sanitizeText } from './text.ts'
-
 /** Characters of the stored excerpt, before the ellipsis. */
 export const EXCERPT_LENGTH = 200
 // Only the start of the body is looked at, so a very long body costs no more than a short one.
@@ -33,15 +31,24 @@ function head(value: string, count: number): string {
   return value.slice(0, end)
 }
 
+// The same set as sanitizeText (src/text.ts), except the line break, which the excerpt keeps.
+const INVISIBLE = /(?![\uFE0E\uFE0F\n])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
+/** Lines kept in the excerpt. */
+export const EXCERPT_LINES = 4
+
 /**
  * A short, display-only text from the text of an issue (plain text or Markdown), or null when nothing is left.
  * Invisible and direction-changing characters, addresses, tags and Markdown image and link
- * leftovers are removed. The result is data to show: it is never put into an instruction, and
+ * leftovers are removed. Line breaks are kept as "\n" (blank lines dropped, spaces squeezed, at most
+ * EXCERPT_LINES lines). The result is data to show: it is never put into an instruction, and
  * never made a link.
  */
 export function makeExcerpt(text: string): string | null {
   // Invisible characters go first, so that they cannot hide an address from the patterns below.
-  const clean = sanitizeText(head(text, HEAD_LENGTH), HEAD_LENGTH)
+  const cleaned = head(text, HEAD_LENGTH)
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\t\v\f]/g, ' ')
+    .replace(INVISIBLE, '')
     .replace(COMMENT, ' ')
     .replace(IMAGE, ' ')
     .replace(LINK, '$1')
@@ -51,15 +58,19 @@ export function makeExcerpt(text: string): string | null {
     .replace(REFERENCE, ' ')
     .replace(HEADING, ' ')
     .replace(MARKUP, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const lines = cleaned
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line !== '')
+  if (lines.length === 0) return null
+  const dropped = lines.length > EXCERPT_LINES
+  const clean = lines.slice(0, EXCERPT_LINES).join('\n')
   const characters = Array.from(clean)
-  if (characters.length === 0) return null
-  if (characters.length <= EXCERPT_LENGTH) return clean
+  if (characters.length <= EXCERPT_LENGTH) return dropped ? `${clean}…` : clean
   let end = EXCERPT_LENGTH
-  // Cut at a space when the text continues in the middle of a word.
-  if (characters[end] !== ' ') {
-    const space = characters.lastIndexOf(' ', end)
+  // Cut at a space or a line break when the text continues in the middle of a word.
+  if (characters[end] !== ' ' && characters[end] !== '\n') {
+    const space = Math.max(characters.lastIndexOf(' ', end), characters.lastIndexOf('\n', end))
     if (space >= MIN_WORD_CUT) end = space
   }
   return `${characters.slice(0, end).join('').trimEnd()}…`

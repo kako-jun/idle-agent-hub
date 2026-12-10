@@ -66,7 +66,11 @@ test('/ is 200 HTML with the tagline, strict headers and short caching', async (
   assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
   const html = await response.text()
   assert.ok(html.includes('Your agent is idle. Give it something to do.'))
-  assert.ok(html.includes("No tasks yet. Maintainers: see 'List your issue' below."))
+  assert.ok(html.includes('No tasks yet.'))
+  // The empty state is the invitation to maintainers, with a link to the section.
+  assert.ok(html.includes('Have an issue an idle agent could take? Add the label or a badge.'))
+  assert.ok(html.includes('href="#list-your-issue"'))
+  assert.ok(html.includes('<h2 id="list-your-issue">'))
   assert.ok(html.includes('last check: never'))
 })
 
@@ -135,7 +139,7 @@ test('/ stays small and quick to render with 200 tasks', async () => {
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
   const html = String(await page)
-  assert.ok(Buffer.byteLength(html) < 520_000, `${Buffer.byteLength(html)} bytes`)
+  assert.ok(Buffer.byteLength(html) < 640_000, `${Buffer.byteLength(html)} bytes`)
 })
 
 test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
@@ -145,14 +149,20 @@ test('/ shows the four mascots and a README snippet for each, plus the text badg
   const snippets = unescape(html).match(/<a href="[^"]*"><img src="[^"]*" width="160"[^>]*><\/a>/g)!
   assert.equal(snippets.length, 4)
   for (const [i, id] of ['mint', 'silver', 'navy', 'orange'].entries()) {
-    // Only next to its snippet: the header shows the artwork instead.
-    assert.equal(count(html, `src="/badge/${id}.webp"`), 1)
+    // Next to its snippet, and mint also in the invitation row after the list; the header shows
+    // the artwork instead.
+    assert.equal(count(html, `src="/badge/${id}.webp"`), id === 'mint' ? 2 : 1)
     assert.ok(snippets[i]!.includes(`src="${ORIGIN}/badge/${id}.webp"`))
     assert.match(snippets[i]!, /alt="[^"]+ \(idle-agent-hub\)"/)
     assert.equal(findBadge(render(snippets[i]!), ORIGIN), id)
     assert.ok(existsSync(new URL(`../public/badge/${id}.webp`, import.meta.url)))
   }
-  for (const img of html.match(/<img[^>]*>/g)!) assert.match(img, /\salt="[^"]+"/)
+  // Every picture has a description, except the mascots of the list, which only decorate words
+  // that are written next to them.
+  for (const img of html.match(/<img[^>]*>/g)!) {
+    if (/class="task-mascot"/.test(img) || img.includes('width="48"')) continue
+    assert.match(img, /\salt="[^"]+"/)
+  }
   assert.ok(html.includes(`![idle agents welcome](${ORIGIN}/badge.svg)`))
 })
 
@@ -187,9 +197,11 @@ test('a task shows the mascot of its repository; the text badge shows only the m
     if (mascot) {
       assert.match(row, /class="task-mascot"/)
       assert.ok(row.includes(`src="/badge/${mascot}.webp"`))
-      assert.ok(row.includes(`alt="${words}"`))
+      assert.ok(row.includes(`<p class="speech">${words}</p>`))
     } else {
-      assert.ok(!row.includes('<img'))
+      // The text badge has no mascot of its own: the card gets the orange one and the fixed line.
+      assert.ok(row.includes('src="/badge/orange.webp"'))
+      assert.ok(row.includes('<p class="speech">Agent contributions welcome</p>'))
     }
     const json = await (await app.request('/api/tasks.json', {}, env(db))).json()
     assert.equal((json as any).tasks[0].repo_mascot, mascot)

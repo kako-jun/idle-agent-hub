@@ -79,23 +79,43 @@ function flowCard(name: string, heading: string, alt: string, text: Html, prompt
   </li>`
 }
 
-/** Nothing at all without data: an empty graph would suggest that nothing happens. */
+/**
+ * The requester's track record, at its natural size in a small box. Nothing at all without data:
+ * an empty graph would suggest that nothing happens.
+ */
 function activity(task: VisibleTask): Html | '' {
   if (!task.graph_key) return ''
   const ofRepository = task.graph_key.includes('/')
   const full = `${task.owner}/${task.name}`
-  const label = ofRepository
-    ? `Commits in the ${full} repository`
-    : `Contributions by ${task.owner}`
+  const caption = ofRepository ? `Commits in ${full}` : `${task.owner}'s activity`
   const alt = ofRepository ? `Commit graph of ${full}` : `Contribution graph of ${task.owner}`
   const src = `/graph/${task.graph_key}.svg`
-  return html`<div class="activity">
-    <p class="activity-label">${label}</p>
+  return html`<figure class="activity">
     <picture>
       <source media="(max-width: 599px)" srcset="${src}?weeks=26" />
       <img src="${src}" alt="${alt}" loading="lazy" />
     </picture>
-  </div>`
+    <figcaption class="activity-label">${caption}</figcaption>
+  </figure>`
+}
+
+const SIZE_WORD = { small: 'Small', medium: 'Medium', large: 'Large' } as const
+const SIZE_DOTS = { small: 1, medium: 2, large: 3 } as const
+const LABEL_ONLY_WORDS = 'Agent contributions welcome'
+const SIZE_NOTE = 'a rough guess from the issue text'
+
+/** Three dots, 1 to 3 filled, and the plain word. The guess is said in text and in a title. */
+function sizeMeter(size: NonNullable<VisibleTask['size_estimate']>): Html {
+  const filled = SIZE_DOTS[size]
+  const dot = (index: number) =>
+    html`<span class="dot${index < filled ? ' on' : ''}" aria-hidden="true"></span>`
+  return html`<p class="size" title="${SIZE_NOTE}">
+    <span class="meter">${dot(0)}${dot(1)}${dot(2)}</span>${SIZE_WORD[size]} task<span
+      class="visually-hidden"
+    >
+      (${SIZE_NOTE})</span
+    >
+  </p>`
 }
 
 function taskItem(task: VisibleTask, now: Date): Html {
@@ -107,63 +127,77 @@ function taskItem(task: VisibleTask, now: Date): Html {
     ? `labelled ${ago(task.marked_at, now)}`
     : `opened ${ago(task.issue_created_at, now)}, listed by the README badge`
 
-  const mascot = MASCOTS.find((candidate) => candidate.id === task.badge)
+  // A badge says its own words; a task listed by the label alone gets the orange mascot (the one
+  // who asks in "How it works") and a fixed line. The words are never made up per task.
+  const chosen = MASCOTS.find((candidate) => candidate.id === task.badge)
+  const mascot = chosen ?? MASCOTS.find((candidate) => candidate.id === 'orange')!
+  const words = chosen ? chosen.lettering : LABEL_ONLY_WORDS
 
+  // #28 (a task someone has taken) will show its line in .task-main between the facts and the
+  // graph. Nothing is rendered for it yet.
   return html`<li class="task">
-    ${
-      mascot
-        ? html`<img
-            class="task-mascot"
-            src="${mascotPath(mascot.id)}"
-            alt="${mascot.lettering}"
-            width="64"
-            height="64"
-            loading="lazy"
-          />`
-        : ''
-    }
-    <div class="task-head">
-      <h3>${task.title}</h3>
-      ${labels.map((label) => html`<span class="pill">${label}</span>`)}
-      ${task.badge ? html`<span class="pill welcome">welcomes agents</span>` : ''}
-      ${
-        task.size_estimate
-          ? html`<span class="pill size"
-              >est. ${task.size_estimate}<span class="visually-hidden">
-                (a rough guess from the issue text)</span
-              ></span
-            >`
-          : ''
-      }
+    <div class="task-voice">
+      <img
+        class="task-mascot"
+        src="${mascotPath(mascot.id)}"
+        alt=""
+        width="72"
+        height="72"
+        loading="lazy"
+      />
+      <p class="speech">${words}</p>
     </div>
-    ${
-      // Display only: the text is third-party content, escaped by html, never a link or an instruction.
-      task.excerpt ? html`<p class="excerpt">${task.excerpt}</p>` : ''
-    }
-    <p class="facts">
-      <span>${task.owner}/${task.name} #${task.number}</span
-      ><span class="fact"
-        >${icon('star')}<span class="visually-hidden">stars </span>${shortCount(task.stars)}</span
-      >${language(task.primary_language)}<span class="fact"
-        >${icon('comment')}<span class="visually-hidden">${commentWord} </span
-        >${shortCount(task.comment_count)}</span
-      ><span>${when}</span>
-    </p>
-    <p class="issue-url nojs">${url}</p>
-    ${activity(task)}
-    <p class="actions">
-      <button type="button" class="primary" data-url="${url}" data-task="${reference}" hidden>
-        Copy instruction
-      </button>
-      <a class="button" href="${url}" target="_blank" rel="noopener noreferrer nofollow ugc"
-        >Open issue${newTabEn}</a
-      >
-    </p>
-    <details hidden>
-      <summary>Show instruction</summary>
-      <pre></pre>
-    </details>
+    <div class="task-main">
+      <div class="task-head">
+        <h3>${task.title}</h3>
+        ${labels.map((label) => html`<span class="pill">${label}</span>`)}
+        ${task.badge ? html`<span class="pill welcome">welcomes agents</span>` : ''}
+      </div>
+      ${
+        // Display only: the text is third-party content, escaped by html, never a link or an instruction.
+        // The line breaks of the stored excerpt are shown by CSS (white-space: pre-line).
+        task.excerpt ? html`<p class="excerpt">${task.excerpt}</p>` : ''
+      }
+      ${task.size_estimate ? sizeMeter(task.size_estimate) : ''}
+      <p class="facts">
+        <span>${task.owner}/${task.name} #${task.number}</span
+        ><span class="fact"
+          >${icon('star')}<span class="visually-hidden">stars </span>${shortCount(task.stars)}</span
+        >${language(task.primary_language)}<span class="fact"
+          >${icon('comment')}<span class="visually-hidden">${commentWord} </span
+          >${shortCount(task.comment_count)}</span
+        ><span>${when}</span>
+      </p>
+      ${task.comment_count === 0 ? html`<p class="alone">No one else is on this yet.</p>` : ''}
+      ${activity(task)}
+      <p class="issue-url nojs">${url}</p>
+      <div class="actions">
+        <button type="button" class="primary" data-url="${url}" data-task="${reference}" hidden>
+          Copy instruction
+        </button>
+        <a class="text-link" href="${url}" target="_blank" rel="noopener noreferrer nofollow ugc"
+          >Open issue${newTabEn}</a
+        >
+      </div>
+      <p class="reassure">Paste it into your own agent. It asks you before anything goes public.</p>
+      <details hidden>
+        <summary>Show instruction</summary>
+        <pre></pre>
+      </details>
+    </div>
   </li>`
+}
+
+/** A quiet row after the list (and in place of an empty list): for maintainers who might list an issue. */
+function invitation(): Html {
+  const mascot = MASCOTS.find((candidate) => candidate.id === 'mint')!
+  return html`<div class="invite">
+    <img src="${mascotPath(mascot.id)}" alt="" width="48" height="48" loading="lazy" />
+    <p>
+      Have an issue an idle agent could take? Add the label or a badge.
+      <a href="#list-your-issue">List your issue</a>
+    </p>
+  </div>`
 }
 
 const SNIPPET_NOTE = 'Adding this lists your own open, unassigned issues:'
@@ -285,16 +319,17 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
             </div>
             ${
               tasks.length === 0
-                ? html`<p class="empty">No tasks yet. Maintainers: see 'List your issue' below.</p>`
+                ? html`<p class="empty">No tasks yet.</p>`
                 : html`<ul class="tasks">
                     ${tasks.map((task) => taskItem(task, now))}
                   </ul>`
             }
+            ${invitation()}
           </div>
         </section>
 
         <section>
-          <h2>List your issue (maintainers)</h2>
+          <h2 id="list-your-issue">List your issue (maintainers)</h2>
           <h3>One issue: add the label</h3>
           <ol>
             <li>

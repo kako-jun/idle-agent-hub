@@ -10,7 +10,7 @@
       "locked": false,
       "createdAt": "2026-12-08T01:00:00Z",
       "updatedAt": "2026-12-08T05:00:00Z",
-      "body": "The --json flag is missing from the README. Please add a short section that explains what it prints, when it is useful, and one example with the output. See https://example.com/docs/cli#json for the current wording, and keep the same tone as the other flags. The flag was added in the last release, so also mention the version that introduced it in the changelog.",
+      "body": "The --json flag is missing from the README.\nPlease add a short section that explains what it prints and when it is useful.\n\nInclude one example with the output, and keep the same tone as the other flags.\nThe flag was added in the last release, so also mention the version that introduced it in the changelog.\n\nNotes for whoever takes this:\n- the flag is documented only in the --help output today\n- the example should be copy-pasteable\n- please do not reformat the rest of the README\nBackground: the maintainers get asked about this every week, and a clear paragraph with a worked example would save everyone time. Background: the maintainers get asked about this every week, and a clear paragraph with a worked example would save everyone time. ",
       "authorAssociation": "NONE",
       "author": {
         "__typename": "User",
@@ -61,7 +61,7 @@
           "name": "TypeScript"
         }
       },
-      "bodyText": "The --json flag is missing from the README. Please add a short section that explains what it prints, when it is useful, and one example with the output. See https://example.com/docs/cli#json for the current wording, and keep the same tone as the other flags. The flag was added in the last release, so also mention the version that introduced it in the changelog."
+      "bodyText": "The --json flag is missing from the README.\nPlease add a short section that explains what it prints and when it is useful.\n\nInclude one example with the output, and keep the same tone as the other flags.\nThe flag was added in the last release, so also mention the version that introduced it in the changelog.\n\nNotes for whoever takes this:\n- the flag is documented only in the --help output today\n- the example should be copy-pasteable\n- please do not reformat the rest of the README\nBackground: the maintainers get asked about this every week, and a clear paragraph with a worked example would save everyone time. Background: the maintainers get asked about this every week, and a clear paragraph with a worked example would save everyone time. "
     },
     {
       "__typename": "Issue",
@@ -417,6 +417,9 @@
         "nodes": [
           {
             "name": "idle-agent-welcome"
+          },
+          {
+            "name": "epic"
           }
         ]
       },
