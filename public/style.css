@@ -189,17 +189,26 @@ footer {
 }
 
 .who-col h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0 0 10px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
   font-weight: 700;
 }
 
-.who-col p {
+.who-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.who-list li {
   margin: 0 0 12px;
 }
 
 .who-col strong {
   display: block;
+  font-weight: 600;
 }
 
 .who-note {

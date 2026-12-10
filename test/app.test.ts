@@ -614,16 +614,16 @@ test('/ has a Who is it for? section with two columns of the same number of item
   const whoAt = html.indexOf('<h2>Who is it for?</h2>')
   assert.ok(html.indexOf('</header>') < whoAt && whoAt < html.indexOf('<h2>How it works</h2>'))
   const section = html.match(/<section class="who">[\s\S]*?<\/section>/)![0]
-  const cols = section.match(/<div class="who-col">[\s\S]*?<\/div>/g)!
+  const cols = section.split('<div class="who-col">').slice(1)
   assert.equal(cols.length, 2)
   assert.ok(cols[0]!.includes('<h3>If you maintain a project</h3>'))
   assert.ok(cols[1]!.includes('<h3>If you have an idle agent</h3>'))
-  const items = cols.map((col) => col.match(/<p>[\s\S]*?<\/p>/g)!.length)
+  const items = cols.map((col) => col.match(/<li>/g)!.length)
   assert.equal(items[0], 3)
   assert.equal(items[1], items[0])
   for (const col of cols) assert.equal(col.match(/<strong[\s>]/g)!.length, 3)
   assert.ok(section.includes('Everyone here chose to be.'))
-  assert.ok(section.includes('Either side can'))
+  assert.ok(section.replace(/\s+/g, ' ').includes('Either side can stop whenever they like.'))
   assert.ok(!/trial|subject|experiment/i.test(section))
 })
 

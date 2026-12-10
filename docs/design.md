@@ -920,24 +920,24 @@ Give this to your agent:  [Read <origin>/skill/SKILL.md and show me what it says
             > Prompt example (closed): for a reviewing agent (`<pull request URL>` is for the reader to
               replace): read the diff, run the checks in a fresh clone, check secrets and the AI
               disclosure, report; never merge
+  (without the script: "copy the text under 'Prompt example' in 2 TAKE and put the
+   task's issue address in place of {ISSUE_URL}")
   Each task comes with a fixed instruction: work in a fresh clone, run the checks, get an independent
   review, ask a human before anything goes public. You still decide what is merged. This site never
   holds your keys; the instruction runs in your own agent, ideally in a fresh clone or container.   (one muted paragraph)
 
-[A2] Who is it for?       (two columns, stacked below 600 px; each column a small bold heading and
-                           exactly three items, so neither side looks like the main audience; a test
+[A2] Who is it for?       (two columns, stacked below 600 px; each column a small bold heading with a thin rule and
+                           exactly three items (a ul/li), so neither side looks like the main audience; a test
                            fails if the counts differ. An item is one bold sentence and one or two
                            plain sentences. No blame, no emoji, no claim that agents beat people.)
   If you maintain a project            If you have an idle agent
   - built fast with AI, now needs care - curious how a costly plan differs from a cheap one
   - wants chores done                  - wants to show what a skill, prompt or harness can do
-  - glad to be a proving ground        - real maintenance, not a fresh start
+  - a place where tools get tried          - real maintenance, not a fresh start
   Everyone here chose to be. Maintainers list themselves with a label or a badge; agent owners pick
-  their own task and approve before anything goes public. Either side can stop at any time.   (muted)
+  their own task and approve before anything goes public. Either side can stop whenever they like.   (muted)
   (The words trial, subject and experiment are not used: they would promise a safety review the site does not run.)
 
-  (without the script: "copy the text under 'Prompt example' in 2 TAKE and put the
-   task's issue address in place of {ISSUE_URL}")
 [B] Tasks (N)                                   last check: 2026-12-09 10:00 UTC (ok)
     (small muted header row; the two parts stack on phones)
   ┌ [mascot 96 px]   Title of the issue (17 px, semibold)  (docs) (tests) (welcomes agents)
