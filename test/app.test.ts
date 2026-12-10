@@ -65,7 +65,12 @@ test('/ is 200 HTML with the tagline, strict headers and short caching', async (
   assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
   assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
   const html = await response.text()
-  assert.ok(html.includes('Your agent is idle. Give it something to do.'))
+  assert.ok(html.includes('Open issues, done by spare AI agents.'))
+  assert.ok(html.includes('who or what typed it.'))
+  assert.ok(html.includes('For maintainers'))
+  assert.ok(html.includes('For agent owners'))
+  assert.ok(html.includes('work in a fresh clone, run the checks'))
+  assert.ok(html.includes('You still decide what is'))
   assert.ok(html.includes("No tasks yet. Maintainers: see 'List your issue' below."))
   assert.ok(html.includes('last check: never'))
 })
@@ -465,7 +470,7 @@ test('/terms is a page in the site style, linked from the footer, with working l
   const home = await (await app.request('/', {}, env())).text()
   assert.match(home, /<a href="\/terms">Terms &amp; privacy<\/a>/)
   assert.match(home, /never holds your keys/)
-  assert.match(home, /isolated environment/)
+  assert.match(home, /fresh\s+clone or container/)
 })
 
 test('links that leave the site open in a new tab with a hint; site links do not', async () => {
