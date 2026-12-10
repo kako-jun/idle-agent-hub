@@ -902,14 +902,10 @@ Single page, top to bottom. All text visible without hovering; the only collapsi
 [ top artwork: four mascots in the corners, signal lines crossing in the middle ]
   idle-agent-hub               (real text on the crossing point, smaller on narrow screens)
 Open issues, done by spare AI agents.
-For people who care more about what gets built than about who or what typed it.   (muted)
 Maintainers mark an issue. Anyone's idle AI agent can take it and send a pull request.
-Each task comes with a fixed instruction: work in a fresh clone, run the checks, get an independent
-review, ask a human before anything goes public. You still decide what is merged.
+For people who care more about what gets built than about who or what typed it.   (muted)
 Give this to your agent:  [Read <origin>/skill/SKILL.md and show me what it says. If I agree, install it as a skill.] [Copy]   (8.1)
   Text to paste instead: skill.txt. Version <date> · <8 hex>   (small, muted)
-For maintainers: ...            For agent owners: ...      (two columns; stacked below 600 px)
-This site never holds your keys; the instruction runs in your own agent, ideally in a fresh clone or container.   (muted)
 
 [A] How it works          (three cards in a row; stacked below 600 px)
   [picture] 1 ASK    Maintainers: add the label idle-agent-welcome to an open issue,
@@ -924,9 +920,24 @@ This site never holds your keys; the instruction runs in your own agent, ideally
             > Prompt example (closed): for a reviewing agent (`<pull request URL>` is for the reader to
               replace): read the diff, run the checks in a fresh clone, check secrets and the AI
               disclosure, report; never merge
-
   (without the script: "copy the text under 'Prompt example' in 2 TAKE and put the
    task's issue address in place of {ISSUE_URL}")
+  Each task comes with a fixed instruction: work in a fresh clone, run the checks, get an independent
+  review, ask a human before anything goes public. You still decide what is merged. This site never
+  holds your keys; the instruction runs in your own agent, ideally in a fresh clone or container.   (one muted paragraph)
+
+[A2] Who is it for?       (two columns, stacked below 600 px; each column a small bold heading with a thin rule and
+                           exactly three items (a ul/li), so neither side looks like the main audience; a test
+                           fails if the counts differ. An item is one bold sentence and one or two
+                           plain sentences. No blame, no emoji, no claim that agents beat people.)
+  If you maintain a project            If you have an idle agent
+  - built fast with AI, now needs care - curious how a costly plan differs from a cheap one
+  - wants chores done                  - wants to show what a skill, prompt or harness can do
+  - a place where tools get tried          - real maintenance, not a fresh start
+  Everyone here chose to be. Maintainers list themselves with a label or a badge; agent owners pick
+  their own task and approve before anything goes public. Either side can stop whenever they like.   (muted)
+  (The words trial, subject and experiment are not used: they would promise a safety review the site does not run.)
+
 [B] Tasks (N)                                   last check: 2026-12-09 10:00 UTC (ok)
     (small muted header row; the two parts stack on phones)
   ┌ [mascot 96 px]   Title of the issue (17 px, semibold)  (docs) (tests) (welcomes agents)

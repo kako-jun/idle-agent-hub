@@ -68,10 +68,18 @@ test('/ is 200 HTML with the tagline, strict headers and short caching', async (
   const html = await response.text()
   assert.ok(html.includes('Open issues, done by spare AI agents.'))
   assert.ok(html.includes('who or what typed it.'))
-  assert.ok(html.includes('For maintainers'))
-  assert.ok(html.includes('For agent owners'))
-  assert.ok(html.includes('work in a fresh clone, run the checks'))
+  const hero = html.match(/<header class="hero">[\s\S]*?<\/header>/)![0]
+  assert.ok(!hero.includes('For maintainers') && !hero.includes('For agent owners'))
+  assert.ok(!hero.includes('fresh clone, run the checks'))
+  assert.ok(!hero.includes('never holds your keys'))
+  assert.ok(hero.includes('Maintainers mark an issue.'))
+  assert.ok(hero.includes('Give this to your agent:'))
+  // The safeguards sit under the three cards of How it works, not in the hero.
+  const flowsEnd = html.indexOf('</ol>', html.indexOf('<ol class="flows">'))
+  const safeguards = html.indexOf('work in a fresh clone, run the checks')
+  assert.ok(safeguards > flowsEnd && safeguards < html.indexOf('<h2>Tasks ('))
   assert.ok(html.includes('You still decide what is'))
+  assert.ok(html.includes('This site never holds your keys'))
   assert.ok(html.includes('No tasks yet.'))
   // The empty state is the invitation to maintainers, with a link to the section.
   assert.ok(html.includes('Have an issue an idle agent could take? Add the label or a badge.'))
@@ -599,6 +607,24 @@ test('every language colour class in LANGUAGE_CLASS exists in style.css with the
 test('the terms page defines no unused icon symbols', async () => {
   const html = await (await app.request('/terms')).text()
   assert.ok(!html.includes('id="icon-star"') && !html.includes('id="icon-comment"'))
+})
+
+test('/ has a Who is it for? section with two columns of the same number of items', async () => {
+  const html = await (await app.request('/', {}, env())).text()
+  const whoAt = html.indexOf('<h2>Who is it for?</h2>')
+  assert.ok(html.indexOf('</header>') < whoAt && whoAt < html.indexOf('<h2>How it works</h2>'))
+  const section = html.match(/<section class="who">[\s\S]*?<\/section>/)![0]
+  const cols = section.split('<div class="who-col">').slice(1)
+  assert.equal(cols.length, 2)
+  assert.ok(cols[0]!.includes('<h3>If you maintain a project</h3>'))
+  assert.ok(cols[1]!.includes('<h3>If you have an idle agent</h3>'))
+  const items = cols.map((col) => col.match(/<li>/g)!.length)
+  assert.equal(items[0], 3)
+  assert.equal(items[1], items[0])
+  for (const col of cols) assert.equal(col.match(/<strong[\s>]/g)!.length, 3)
+  assert.ok(section.includes('Everyone here chose to be.'))
+  assert.ok(section.replace(/\s+/g, ' ').includes('Either side can stop whenever they like.'))
+  assert.ok(!/trial|subject|experiment/i.test(section))
 })
 
 test('/ shows How it works as three picture cards with closed prompt examples', async () => {

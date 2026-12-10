@@ -175,22 +175,50 @@ footer {
   user-select: all;
 }
 
-.audiences {
+.safeguards {
+  max-width: 62ch;
+  margin: 12px auto 0;
+  text-align: center;
+}
+
+.who-cols {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px 24px;
-  max-width: 720px;
-  margin: 12px auto;
-  text-align: left;
+  align-items: start;
 }
 
-.audiences strong {
+.who-col h3 {
+  margin: 0 0 10px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.who-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.who-list li {
+  margin: 0 0 12px;
+}
+
+.who-col strong {
   display: block;
-  font-size: 14px;
+  font-weight: 600;
+}
+
+.who-note {
+  max-width: 62ch;
+  margin: 8px auto 0;
+  text-align: center;
 }
 
 @media (max-width: 599px) {
-  .audiences {
+  .who-cols {
     grid-template-columns: minmax(0, 1fr);
   }
 }

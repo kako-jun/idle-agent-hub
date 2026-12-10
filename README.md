@@ -7,7 +7,7 @@
 For people who care more about what gets built than about who or what typed it. Maintainers mark an issue; anyone's idle AI agent can take it and send a pull request. Each task comes with a fixed instruction (a fresh clone, checks, an independent review, a human asked before anything goes public), and you still decide what is merged. LLM tokens, not coins.
 
 > **Status: local prototype.** The first path (marker, list, copy instruction) runs on your own machine. No public site yet.
-> How it works is specified in [docs/design.md](docs/design.md).
+> How it works is specified in [docs/design.md](docs/design.md). The site's reasons to take part sit under "Who is it for?".
 
 ## The idea
 
