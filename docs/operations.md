@@ -79,6 +79,13 @@ A row left as `error` / `unfinished` means the run was killed (for example by th
 run had already saved stays, and the next run does not repeat the same work for ever; if such rows
 keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
 
+## Pictures
+
+The pictures on the top page (`public/hero/`, `public/flows/`, `public/badge/`) are made with an
+image generator and converted to webp at the sizes the page asks for. Words are never part of a
+picture; they stay in HTML. The three cards of "How it works" use two mascots each: orange asks,
+mint takes.
+
 ## Deployment (all steps done 2026-12-09; merges to `main` deploy through Workers Builds)
 
 1. ~~`npx wrangler d1 create idle-agent-hub` and put the id in `wrangler.jsonc`.~~ Done.
@@ -98,7 +105,7 @@ keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
 6. Workers Builds is connected to the repository (2026-12-09): a merge to `main` deploys the Worker.
    Migrations stay manual: apply them (step 2) before merging a change that needs a new schema.
    **Order matters:** deploy the code first and `listVisibleTasks` selects columns that do not
-   exist yet, so the page and the JSON fail until the migration is applied. Always run
+   exist yet, so the page, the JSON and the collector (its writes use the new columns) all fail until the migration is applied. Always run
    `npx wrangler d1 migrations apply idle-agent-hub --remote` first (0002 adds `excerpt` and
    `size_estimate`). Rollback: going back to older code is safe with the migration applied, because
    the new columns are nullable and older code ignores them; no `DROP COLUMN` is needed.

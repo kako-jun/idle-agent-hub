@@ -117,7 +117,7 @@ footer {
   border-radius: var(--radius);
   background: rgb(13 17 23 / 88%);
   box-shadow: 0 0 18px 12px rgb(13 17 23 / 88%);
-  font-size: clamp(18px, 3.4vw, 26px);
+  font-size: clamp(12px, 3.6vw, 26px);
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
@@ -126,36 +126,47 @@ footer {
   font-size: 16px;
 }
 
-/* Too narrow for text between the faces: put it under the art. */
-@media (max-width: 599px) {
-  .hero-art h1 {
-    position: static;
-    margin-top: 4px;
-    background: none;
-    box-shadow: none;
-    transform: none;
-  }
-}
-
-.steps {
+.flows {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  align-items: start;
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.steps div {
+.flow {
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
-dt {
+.flow img {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.flow .option {
+  margin: 8px 0 0;
   font-weight: 600;
 }
 
-dd {
+.flow h3 {
+  margin: 8px 0 4px;
+}
+
+.flow p {
   margin: 0;
+}
+
+@media (max-width: 599px) {
+  .flows {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 ol {

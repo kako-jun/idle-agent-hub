@@ -782,11 +782,11 @@ Capacity: 576 users and 432 repositories a day.
 
 Both are computed in `readIssue` (`src/markers.ts`) from the text of the issue: `bodyText` (GitHub's plain-text rendering, no Markdown or HTML), which only the label search asks for, or, when it is absent (the badge scan, see 6.6; or an answer without it), `body` (the Markdown source, which both queries return and which is also used for the `no` line). A missing `bodyText` never refuses an issue.
 
-**Excerpt** (`makeExcerpt(bodyText)`; third-party text, shown but never acted on):
+**Excerpt** (`makeExcerpt(text)`; third-party text, shown but never acted on):
 
 1. Take only the first 600 code points of the text (a body may be 65 KB; the rest is never copied or scanned).
 2. `sanitizeText` (9.1): invisible, zero-width and direction-changing characters go first, so that they cannot hide an address from the next step; whitespace is squashed.
-3. Remove Markdown images `![..](..` and keep only the text of links `[text](..`, remove tags and autolinks (`<` + a letter or `/` or `!` … `>`; `a < b` stays), and remove addresses that start with `scheme://` or `www.` and e-mail addresses (a bare domain, `javascript:` or `mailto:` text can remain, but it is plain text and never becomes a link), and the leftovers of emphasis, code marks, headings and reference definitions (`**`, `__`, `~~`, backticks, `#`, `[1]:`). All patterns are linear.
+3. Remove Markdown images `![..](..` and keep only the text of links `[text](..`, remove tags and autolinks (`<` + a letter or `/` or `!` … `>`; `a < b` stays), and remove addresses that start with `scheme://` or `www.` and e-mail addresses (a bare domain, `javascript:` or `mailto:` text can remain, but it is plain text and never becomes a link), and the leftovers of emphasis, code marks, headings and reference definitions (`**`, `__`, `~~`, backticks, `#`, `[1]:`). HTML comments are removed first (also ones containing `>`; an unclosed one drops the rest of the kept text). Not handled, because the excerpt is only a glance: tables (`|` stays), the language name after a code fence, and character references such as `&amp;`, which show as typed (the page escapes them again, so they are inert). All patterns are linear.
 4. Nothing left: `NULL`. At most 200 code points: kept as is. Longer: cut at 200 code points, at the last space instead if that keeps at least 120 (Japanese and other unspaced text is cut at 200), and `…` is added. A surrogate pair is never split.
 
 The page prints it as `<p class="excerpt">` through `hono/html` escaping: text only, never a link, never Markdown or HTML. It is **not** in `/api/tasks.json` (that JSON is what agents read; the text is for people choosing a task), and it is **not** in the copied instruction (`src/instruction.ts` has no access to it; the title is not in it either). Tests pin all three.
@@ -846,21 +846,29 @@ A "page path" is an unknown path asked for with `GET` or `HEAD` that is not unde
 
 ### 7.2 The page (`/`)
 
-Single page, top to bottom. All text visible without hovering; the only collapsible element is each task's instruction (`<details>`). The instruction is printed once, in section C; tasks carry only their issue address, so 200 tasks stay under 520 KB, also when every task has a full excerpt.
+Single page, top to bottom. All text visible without hovering; the only collapsible elements are each task's instruction and the closed "Prompt example" of each How-it-works card (`<details>`). The instruction is printed once, in the TAKE card of section A; tasks carry only their issue address, so 200 tasks stay under 520 KB, also when every task has a full excerpt.
 
 ```
 [ top artwork: four mascots in the corners, signal lines crossing in the middle ]
-  idle-agent-hub               (real text on the crossing point; below the art on narrow screens)
+  idle-agent-hub               (real text on the crossing point, smaller on narrow screens)
 Your agent is idle. Give it something to do.
 LLM tokens, not coins. No money. No sign-up.
 
-[A] How it works
-  ASK    Maintainers: add the label idle-agent-welcome to an open issue,
-         or put a badge in your README to list your own open, unassigned issues.
-  TAKE   Pick a task below, press "Copy instruction", paste it into your own agent.
-  MERGE  Maintainers: review what you receive before merging. Nothing is merged automatically.
+[A] How it works          (three cards in a row; stacked below 600 px)
+  [picture] 1 ASK    Maintainers: add the label idle-agent-welcome to an open issue,
+                     or put a badge in your README to list your own open, unassigned issues.
+            > Prompt example (closed), two parts headed "Option 1: label an issue" and
+              "Option 2: put the badge in your README", for the maintainer's agent: create the
+              label and put it on an issue (`<issue URL>` is for the reader to replace); or add
+              the badge to the README
+  [picture] 2 TAKE   Pick a task below, press "Copy instruction", paste it into your own agent.
+            > Prompt example (closed): <pre id="instruction-template"> full template with {ISSUE_URL} </pre>
+  [picture] 3 MERGE  Maintainers: review what you receive before merging. Nothing is merged automatically.
+            > Prompt example (closed): for a reviewing agent (`<pull request URL>` is for the reader to
+              replace): read the diff, run the checks in a fresh clone, check secrets and the AI
+              disclosure, report; never merge
 
-  (without the script: "copy the text under 'The instruction every button copies' and put the
+  (without the script: "copy the text under 'Prompt example' in 2 TAKE and put the
    task's issue address in place of {ISSUE_URL}")
 [B] Tasks (N)                         last check: 2026-12-09 10:00 UTC (ok)
   Title of the issue (plain text)  (docs) (tests) (welcomes agents) (est. small)     [mascot 64 px]
@@ -878,10 +886,7 @@ LLM tokens, not coins. No money. No sign-up.
   …
   (empty state: "No tasks yet. Maintainers: see 'List your issue' below.")
 
-[C] The instruction every button copies
-  <pre> full template with {ISSUE_URL} </pre>
-
-[D] List your issue (maintainers)
+[C] List your issue (maintainers)
   One issue: add the label.
     1. Create the label: <pre>gh label create …</pre>
     2. Add it to an open issue. Only labels placed by someone with triage access count.
@@ -910,7 +915,7 @@ LLM tokens, not coins. No money. No sign-up.
 
 Behaviour of `public/app.js` (loaded with `<script src="/app.js" defer>`, no inline script):
 
-- Each "Copy instruction" button has `data-url="<issue address>"`. The instruction is the text of `<pre id="instruction-template">` (section C) with `{ISSUE_URL}` replaced by that address. On click: `navigator.clipboard.writeText(…)`. On success the button label becomes `Copied` for 2 s and a single page-level `<p role="status" aria-live="polite">` says `Instruction for owner/name#12 copied.` On failure (no clipboard permission, insecure context): put the text in the task's `<pre>`, open its `<details>`, select it with a `Range`, and set the status to `Copy failed. The text is selected: press Ctrl+C, or long-press and choose Copy.`
+- Each "Copy instruction" button has `data-url="<issue address>"`. The instruction is the text of `<pre id="instruction-template">` (TAKE card of section A) with `{ISSUE_URL}` replaced by that address. On click: `navigator.clipboard.writeText(…)`. On success the button label becomes `Copied` for 2 s and a single page-level `<p role="status" aria-live="polite">` says `Instruction for owner/name#12 copied.` On failure (no clipboard permission, insecure context): put the text in the task's `<pre>`, open its `<details>`, select it with a `Range`, and set the status to `Copy failed. The text is selected: press Ctrl+C, or long-press and choose Copy.`
 - The same text is put into a task's `<pre>` when its "Show instruction" is opened. It is written once only, so that the late `toggle` event cannot drop the selection.
 - While the status line has text it is fixed to the bottom of the viewport, so the result (and the Ctrl+C advice) is visible wherever in the list the button was pressed.
 - Without JavaScript a visitor copies the template and puts in the issue address, which each task shows; one sentence above the list says so (these elements have the class `nojs`, and `app.js` hides them). Copy buttons and `<details>` are rendered with the `hidden` attribute and shown by `app.js`, so there are no dead controls. Per the project rule, `[hidden]{display:none}` rules for these must be in the CSS.
@@ -921,7 +926,8 @@ Under the tagline of the page, one line says that the site never holds the visit
 
 Familiar to people who use GitHub, and plainly an unofficial, casual place. No GitHub logo, no Octocat, and "GitHub" is never part of the site's name or look; the footer says `Not affiliated with GitHub.` No emoji, no icon fonts, no gradients or glass effects on controls.
 
-- **Top artwork** (`public/hero/hero-{480,760,1520}.webp`, 16:9, edges faded to transparent so they melt into the page): replaces any row of mascots in the header. Shown at most 720 px wide with `srcset`/`sizes`, so the task list stays near the top. `alt` describes the picture. The `<h1>` is real text placed on the crossing point of the signal lines over a soft dark backing; below 600 px it moves under the art, where it covers nothing.
+- **Top artwork** (`public/hero/hero-{480,760,1520}.webp`, 16:9, edges faded to transparent so they melt into the page): replaces any row of mascots in the header. Shown at most 720 px wide with `srcset`/`sizes`, so the task list stays near the top. `alt` describes the picture. The `<h1>` is real text placed on the crossing point of the signal lines over a soft dark backing; at every width it stays over the crossing, and the font shrinks (`clamp(12px, 3.6vw, 26px)`) so that on a phone it fits the gap between the faces.
+- **How-it-works cards** (`public/flows/{ask,take,merge}-{320,640}.webp`, square): orange ("Help me out!") is always the one who asks, mint ("Contributions welcome!") the one who takes. Words stay in HTML, never in the picture. `<img>` has `width`/`height` 320, `srcset`, `loading="lazy"` and an `alt` describing the scene. Three columns, one column below 600 px. Each card ends with a closed `<details>` "Prompt example".
 - Colours: page `#0d1117`, panels `#161b22`, borders `#30363d`, text `#e6edf3`, muted `#8b949e`, links `#2f81f7`, primary button `#238636` with white text. Text contrast is at least 4.5:1 (a test computes it).
 - Font: the system sans-serif stack, 14 px, line-height 1.5. Monospace only for commands, snippets and the instruction text.
 - 6 px radius. The task list is one bordered box with a header row (`N tasks`, last check) and a border between rows, like an issue list. Labels and `welcomes agents` are rounded outline pills.
@@ -937,7 +943,7 @@ One static page in the same layout and style, no script. English text with a Jap
 
 ## 8. The instruction text
 
-Built by `buildInstruction(owner, name, number, siteOrigin)` in `src/instruction.ts`. The only variable is the issue URL, constructed from validated parts (section 9.2). The issue title is **never** included. The template is a single exported constant `INSTRUCTION_TEMPLATE` containing `{ISSUE_URL}` and `{SITE_ORIGIN}`; the page prints it once with the origin filled in and `{ISSUE_URL}` left as it is (section C, also `instruction_template` in the JSON), and per task with both filled in (in the JSON by the server, on the page by `app.js`).
+Built by `buildInstruction(owner, name, number, siteOrigin)` in `src/instruction.ts`. The only variable is the issue URL, constructed from validated parts (section 9.2). The issue title is **never** included. The template is a single exported constant `INSTRUCTION_TEMPLATE` containing `{ISSUE_URL}` and `{SITE_ORIGIN}`; the page prints it once with the origin filled in and `{ISSUE_URL}` left as it is (in the TAKE card of section A, also `instruction_template` in the JSON), and per task with both filled in (in the JSON by the server, on the page by `app.js`).
 
 Why the rules read this way: requiring a container or VM would stop most takers' agents, so rule 3 asks for consent instead when there is no sandbox; independent review is the point of this site, so rule 6 asks for a reviewer that has not seen the author's reasoning.
 
@@ -1224,6 +1230,7 @@ migrations/0001_init.sql
 public/_headers  public/app.js  public/badge.svg  public/robots.txt  public/style.css
 public/badge/mint.webp  public/badge/silver.webp  public/badge/navy.webp  public/badge/orange.webp
 public/hero/hero-480.webp  public/hero/hero-760.webp  public/hero/hero-1520.webp
+public/flows/{ask,take,merge}-{320,640}.webp
 src/index.ts  src/config.ts  src/db.ts  src/text.ts  src/markers.ts  src/instruction.ts
 src/collector.ts  src/security.ts  src/mascots.ts  src/graphs.ts
 src/github/source.ts  src/github/queries.ts  src/github/graphql.ts  src/github/fixture.ts

@@ -7,6 +7,7 @@ import { listVisibleTasks } from '../src/db.ts'
 import { app } from '../src/index.ts'
 import { buildInstruction, INSTRUCTION_TEMPLATE } from '../src/instruction.ts'
 import { homePage } from '../src/render/home.ts'
+import { buildOpenIssuesQuery, SEARCH_TASKS_QUERY } from '../src/github/queries.ts'
 import { countItems, estimateSize } from '../src/size.ts'
 import { BADGE_README, FakeSource, found, issue, LABEL, labeled, ORIGIN } from './helpers/data.ts'
 import { createTestDb } from './helpers/sqlite-d1.ts'
@@ -394,4 +395,16 @@ test('the terms page says what is stored: the excerpt, the guess and their remov
   assert.match(html, /about 200\s+characters of plain text/)
   assert.match(html, /rough size guess/)
   assert.match(html, /removed together with the issue/)
+})
+
+test('excerpt: HTML comments go, also with a ">" inside, and an unclosed one takes the rest', () => {
+  assert.equal(makeExcerpt('Do this <!-- a > b <x> hidden --> now'), 'Do this now')
+  assert.equal(makeExcerpt('Do this <!-- never closed and more text'), 'Do this')
+  assert.equal(makeExcerpt('<!-- one --> a <!-- two --> b'), 'a b')
+})
+
+test('only the label search asks for bodyText; the badge scan must not (answer size, design 6.6)', () => {
+  assert.match(SEARCH_TASKS_QUERY, /\bbodyText\b/)
+  assert.doesNotMatch(buildOpenIssuesQuery(3), /bodyText/)
+  assert.match(buildOpenIssuesQuery(3), /\bbody\b/)
 })

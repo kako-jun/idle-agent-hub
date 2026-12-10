@@ -48,7 +48,7 @@ export function countItems(markdown: string): number {
  */
 export function estimateSize(
   labels: readonly string[],
-  bodyText: string,
+  text: string,
   markdown: string,
 ): SizeEstimate | null {
   const names = labels.map(normalise)
@@ -56,8 +56,8 @@ export function estimateSize(
   const large = names.some((name) => LARGE_LABELS.has(name))
   if (small !== large) return small ? 'small' : 'large'
   // The test stops at the first visible character: a long text is not copied or scanned.
-  if (!/\S/.test(bodyText)) return null
-  const length = bodyText.length
+  if (!/\S/.test(text)) return null
+  const length = text.length
   const items = countItems(markdown)
   if (length > LONG_TEXT || items >= MANY_ITEMS) return 'large'
   if (length < SHORT_TEXT && items <= FEW_ITEMS) return 'small'

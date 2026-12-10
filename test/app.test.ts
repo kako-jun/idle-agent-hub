@@ -542,3 +542,57 @@ test('the terms page defines no unused icon symbols', async () => {
   const html = await (await app.request('/terms')).text()
   assert.ok(!html.includes('id="icon-star"') && !html.includes('id="icon-comment"'))
 })
+
+test('/ shows How it works as three picture cards with closed prompt examples', async () => {
+  const { existsSync, readFileSync } = await import('node:fs')
+  const html = await (await app.request('/', {}, env())).text()
+  const section = html.match(/<ol class="flows">[\s\S]*?<\/ol>/)![0]
+  const cards = section.match(/<li class="flow">[\s\S]*?<\/li>/g)!
+  assert.equal(cards.length, 3)
+  for (const [i, name] of ['ask', 'take', 'merge'].entries()) {
+    const card = cards[i]!
+    assert.ok(card.includes(`>${i + 1} ${name.toUpperCase()}</h3>`))
+    const img = card.match(/<img[^>]*>/)![0]
+    assert.match(img, /\salt="[^"]+"/)
+    assert.match(img, /\swidth="320"/)
+    assert.match(img, /\sheight="320"/)
+    assert.match(img, /\sloading="lazy"/)
+    for (const width of [320, 640]) {
+      assert.ok(img.includes(`/flows/${name}-${width}.webp`))
+      assert.ok(existsSync(new URL(`../public/flows/${name}-${width}.webp`, import.meta.url)))
+    }
+    // Closed by default: no `open` attribute, and a plain summary.
+    assert.match(card, /<details>\s*<summary>Prompt example<\/summary>/)
+  }
+  assert.ok(!/<details[^>]*\sopen/.test(section))
+  assert.ok(cards[0]!.includes(`gh label create ${LABEL}`))
+  assert.ok(cards[2]!.includes('Do not merge'))
+  // The instruction every button copies lives in the TAKE card, once.
+  assert.equal(count(html, 'id="instruction-template"'), 1)
+  assert.ok(cards[1]!.includes('id="instruction-template"'))
+  assert.ok(!html.includes('The instruction every button copies'))
+  for (const img of html.match(/<img[^>]*>/g)!) {
+    assert.match(img, /\swidth="\d+"/)
+    assert.match(img, /\sheight="\d+"/)
+  }
+  // The site name stays over the crossing at every width: nothing makes it static.
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  assert.match(css, /\.hero-art h1 \{[^}]*position: absolute/)
+  assert.ok(!/\.hero-art h1 \{[^}]*position: static/.test(css))
+  // Details of the cards: placeholders, headings and wording.
+  const take = cards[1]!.match(/<pre id="instruction-template">([\s\S]*?)<\/pre>/)![1]!
+  assert.ok(take.includes('{ISSUE_URL}'))
+  assert.ok(cards[0]!.includes('Option 1: label an issue'))
+  assert.ok(cards[0]!.includes('Option 2: put the badge in your README'))
+  const merge = unescape(cards[2]!.match(/<pre>([\s\S]*?)<\/pre>/)![1]!)
+  assert.ok(merge.includes('<pull request URL>'))
+  assert.ok(!merge.includes('{PR_URL}'))
+  const rest = merge.replace('Do not merge, approve', '').replace('Nothing is merged', '')
+  assert.ok(!/\b(merg|approv)\w*/i.test(rest))
+  const nojs = unescape(html.match(/<p class="nojs">([\s\S]*?)<\/p>/)![1]!).replace(/\s+/g, ' ')
+  assert.ok(nojs.includes('"Prompt example" in 2 TAKE'))
+  assert.ok(
+    cards[1]!.includes('<h3>2 TAKE</h3>') &&
+      cards[1]!.includes('<summary>Prompt example</summary>'),
+  )
+})
