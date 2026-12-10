@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { Hono, type MiddlewareHandler } from 'hono'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { runCollector } from './collector.ts'
 import { DEFAULT_SITE_ORIGIN, README_TTL_MINUTES } from './config.ts'
 import { lastRun, listVisibleTasks, type Db } from './db.ts'
@@ -109,8 +109,13 @@ for (const lang of ['en', 'ja'] as const) {
 
 // The one-slash variants of the language pages go to the address that is served (`/ja` has no page of its
 // own; a trailing slash is not part of a page address).
-app.get('/ja', (c) => c.redirect('/ja/', 301))
-for (const path of ['/terms', '/ja/terms']) app.get(`${path}/`, (c) => c.redirect(path, 301))
+// The query string goes along (`/terms/?lang=ja` still saves the choice).
+const withQuery = (c: Context, to: string) => {
+  const at = c.req.url.indexOf('?')
+  return c.redirect(at < 0 ? to : to + c.req.url.slice(at), 301)
+}
+app.get('/ja', (c) => withQuery(c, '/ja/'))
+for (const path of ['/terms', '/ja/terms']) app.get(`${path}/`, (c) => withQuery(c, path))
 
 // The skill: two static files generated from the repository (scripts/build-skill.ts). No task,
 // title or database content is in them, and the site never rewrites them.

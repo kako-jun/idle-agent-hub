@@ -567,5 +567,8 @@ test('the one-slash variants of the language pages are redirected for good', asy
       assert.equal(response.headers.get('Location'), to, from)
     }
   }
+  const query = await get('/terms/?lang=ja')
+  assert.equal(query.headers.get('Location'), '/terms?lang=ja')
+  assert.equal((await get('/ja?x=1')).headers.get('Location'), '/ja/?x=1')
   assert.equal((await get('/nope/')).status, 404)
 })
