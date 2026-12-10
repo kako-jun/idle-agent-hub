@@ -50,6 +50,12 @@ export const CLAIM_VALID_MS = 7 * 24 * HOUR
 export const CLAIM_BATCH = 20
 export const CLAIM_RESPONSE_MAX_BYTES = 1048576
 export const CLAIM_COMMENTS = 10
+// An issue with more comments gets one more request for the older ones, up to this many in all.
+export const CLAIM_COMMENTS_MAX = 30
+// Requests of the claim stage per run, extra comment pages and retries after a too large answer included.
+export const CLAIM_MAX_REQUESTS = 4
+// At most this many claims of one login count at the same time (the earliest ones).
+export const CLAIM_MAX_PER_LOGIN = 5
 export const CLAIM_REFERENCES = 5
 // A claim that no answer has confirmed for this long is not shown (the task counts as free).
 export const CLAIM_MAX_AGE_MS = 24 * HOUR

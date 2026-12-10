@@ -56,8 +56,9 @@ export function termsPage(): Html {
             address, and it reads that person's contribution calendar like the owner's. The text of
             the comment is looked at for that one line and never stored. A comment holds for 7 days
             and a pull request while it is open; the issue's author and bots do not count. It is
-            removed together with the issue, within about 10 minutes of a deleted comment or a
-            closed pull request, and at once when the issue is opted out or blocked.
+            removed together with the issue, within a few hours of a deleted comment or a closed
+            pull request (the list is checked in turns), and at once when the issue is opted out or
+            blocked. One person's claims count at most 5 at a time, the earliest ones.
           </p>
         </section>
 
@@ -130,8 +131,9 @@ export function termsPage(): Html {
               calendar
               も持ち主と同じように読みます。コメント本文は保存しません。コメントは7日間、pull
               request は open の間有効で、課題の作者と bot
-              は数えません。課題が消えると同時に消え、課題が opt-out
-              やブロックされると即座に消えます。
+              は数えません。1人の同時の引受は、早い順に5件までです。課題が消えると同時に消え、コメントの削除や
+              pull request を閉じた反映には数時間かかることがあり（順番に確認します）、課題が
+              opt-out やブロックされると即座に消えます。
             </li>
             <li>
               このサイトは LLM

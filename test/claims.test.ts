@@ -30,7 +30,7 @@ const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
 
 test('the marker must be a whole line, without case, with spaces around it allowed', () => {
   assert.ok(hasClaimLine(MARKER))
-  assert.ok(hasClaimLine(`  \t${MARKER}  `))
+  assert.ok(hasClaimLine(`   ${MARKER} \t `))
   assert.ok(hasClaimLine('IDLE-AGENT-HUB: Taking This'))
   assert.ok(hasClaimLine(`Hello\r\n${MARKER}\r\nthanks`))
   assert.ok(hasClaimLine(`Hello\r${MARKER}`))
@@ -48,6 +48,31 @@ test('the marker mixed into other text, quoted or with something after it does n
   assert.ok(!hasClaimLine(''))
 })
 
+test('only ASCII case is folded, and only spaces and tabs are trimmed', () => {
+  // U+212A KELVIN SIGN lower-cases to "k": it is a different letter here.
+  assert.ok(!hasClaimLine('idle-agent-hub: taking this'.replace('k', '\u212a')))
+  assert.ok(!hasClaimLine(`\ufeff${MARKER}`))
+  assert.ok(!hasClaimLine(`\u00a0${MARKER}`))
+  assert.ok(!hasClaimLine(`${MARKER}\u00a0`))
+  assert.ok(!hasClaimLine(`${MARKER}\u200b`))
+})
+
+test('indented code, fences inside list items and hidden text are not claims', () => {
+  assert.ok(!hasClaimLine(`    ${MARKER}`))
+  assert.ok(!hasClaimLine(`\t${MARKER}`))
+  assert.ok(!hasClaimLine(`  \t${MARKER}`))
+  assert.ok(!hasClaimLine(`- \`\`\`\n${MARKER}`))
+  assert.ok(!hasClaimLine(`1. ~~~\n${MARKER}`))
+  // A fence indented as code is not a fence: the marker after it still counts.
+  assert.ok(hasClaimLine(`    \`\`\`\n${MARKER}`))
+  assert.ok(!hasClaimLine(`<!--\n${MARKER}\n-->`))
+  assert.ok(!hasClaimLine(`<!-- hidden -->\n${MARKER}`))
+  assert.ok(!hasClaimLine(`<details>\n<summary>x</summary>\n\n${MARKER}\n</details>`))
+  assert.ok(!hasClaimLine(`<DETAILS>\n${MARKER}`))
+  // Text before such a line still counts.
+  assert.ok(hasClaimLine(`${MARKER}\n<details>`))
+})
+
 test('the marker inside a code fence is a quotation, not a claim', () => {
   assert.ok(!hasClaimLine(`\`\`\`\n${MARKER}\n\`\`\``))
   assert.ok(!hasClaimLine(`~~~text\n${MARKER}\n~~~`))
@@ -59,15 +84,16 @@ test('the marker inside a code fence is a quotation, not a claim', () => {
   assert.ok(!hasClaimLine(`\`\`\`\n~~~\n${MARKER}`))
 })
 
-test('only the start of a very long comment is looked at: 1,000 characters, 40 lines', () => {
-  assert.ok(hasClaimLine(`${'\n'.repeat(38)}${MARKER}`))
-  assert.ok(!hasClaimLine(`${'\n'.repeat(40)}${MARKER}`))
+test('only the start of a very long comment is looked at: 1,000 characters, 20 lines', () => {
+  assert.ok(hasClaimLine(`${'\n'.repeat(18)}${MARKER}`))
+  assert.ok(!hasClaimLine(`${'\n'.repeat(20)}${MARKER}`))
   assert.ok(!hasClaimLine(`${'x\n'.repeat(5000)}${MARKER}`))
 })
 
 // ---- Evaluating an answer.
 
-const eval_ = (node: unknown) => evaluateClaims(node, NOW)
+const REPO = { owner: 'example-org', name: 'tool' }
+const eval_ = (node: unknown) => evaluateClaims(node, NOW, REPO)
 
 test('a valid comment claim keeps the login, the kind and the time, and nothing else', () => {
   const claim = eval_(
@@ -101,6 +127,17 @@ test('the issue author, bots and ordinary comments never claim', () => {
   assert.equal(node(claimComment('alice', ago(HOUR)), { author: null })?.by, 'alice')
 })
 
+test("only a pull request into the issue's own repository counts", () => {
+  const into = (owner: string, name: string) =>
+    eval_(claimNode([], [pullReference('alice', ago(DAY), {}, owner, name)]))
+  assert.equal(into('example-org', 'tool')?.by, 'alice')
+  // Without regard to case.
+  assert.equal(into('Example-Org', 'TOOL')?.by, 'alice')
+  // A pull request in another repository that mentions this issue is not a claim.
+  assert.equal(into('example-org', 'other'), null)
+  assert.equal(into('someone-else', 'tool'), null)
+})
+
 test('an open pull request claims, a closed or merged one, the author and a bot do not', () => {
   const pr = (patch: Record<string, unknown>, login = 'alice') =>
     eval_(claimNode([], [pullReference(login, ago(3 * DAY), patch)]))
@@ -125,21 +162,19 @@ test('the pull request address is built from validated parts, never from the ans
   const claim = eval_(
     claimNode(
       [],
-      [
-        pullReference(
-          'alice',
-          ago(DAY),
-          { url: 'https://evil.example/x' },
-          'fork-owner',
-          'my.fork',
-        ),
-      ],
+      [pullReference('alice', ago(DAY), { url: 'https://evil.example/x' }, 'Example-Org', 'TOOL')],
     ),
   )
-  assert.equal(claim?.url, 'https://github.com/fork-owner/my.fork/pull/7')
+  assert.equal(claim?.url, 'https://github.com/Example-Org/TOOL/pull/7')
   assert.equal(eval_(claimNode([], [pullReference('alice', ago(DAY), { number: 0 })])), null)
   assert.equal(eval_(claimNode([], [pullReference('alice', ago(DAY), {}, 'bad owner!')])), null)
-  assert.equal(eval_(claimNode([], [pullReference('alice', ago(DAY), {}, 'o', '..')])), null)
+  assert.equal(
+    evaluateClaims(claimNode([], [pullReference('alice', ago(DAY), {}, 'o', '..')]), NOW, {
+      owner: 'o',
+      name: '..',
+    }),
+    null,
+  )
 })
 
 test('the earliest valid claim wins and the other people are counted once each', () => {
@@ -540,13 +575,195 @@ test('the claims query is built with variables only and the answer is size-bound
   assert.match(query, /comments\(last: 10\)/)
   assert.match(query, /timelineItems\(last: 5, itemTypes: \[CROSS_REFERENCED_EVENT\]\)/)
 
-  const huge = {
-    data: { ...data, r0: { issue: claimNode([claimComment('a', 'x', 'y'.repeat(1_100_000))]) } },
-  }
-  await assert.rejects(new GraphQLSource('tkn', answer(huge) as any).claims(requests), /too large/)
   const limited = { errors: [{ type: 'RATE_LIMITED', message: 'slow' }] }
   await assert.rejects(
     new GraphQLSource('tkn', answer(limited) as any).claims(requests),
     SourceError,
   )
+})
+
+// ---- Size bound: halves, a lone giant, the request budget, older comments.
+
+const RATE = { cost: 1, remaining: 4000, resetAt: '2026-12-10T13:00:00Z' }
+const GIANT = claimComment('a', ago(HOUR), 'y'.repeat(1_100_000))
+const makeIssues = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    id: i + 1,
+    owner: 'example-org',
+    name: 'tool',
+    number: i + 1,
+  }))
+
+/** A fake fetch: `nodeFor(number)` is the issue node of each number asked for. */
+function serving(nodeFor: (number: number) => unknown) {
+  const calls: { variables: Record<string, any>; query: string }[] = []
+  const fetch = async (_url: unknown, init: any) => {
+    const request = JSON.parse(init.body)
+    calls.push(request)
+    const data: Record<string, unknown> = { rateLimit: RATE }
+    for (let i = 0; request.variables[`k${i}`] !== undefined; i++) {
+      data[`r${i}`] = { issue: nodeFor(request.variables[`k${i}`]) }
+    }
+    return new Response(JSON.stringify({ data }), { status: 200 })
+  }
+  return { calls, source: new GraphQLSource('tkn', fetch as any) }
+}
+
+test('a too large answer is asked again in halves; the one issue that is too large alone is given up', async () => {
+  const { calls, source } = serving((n) =>
+    n === 3 ? claimNode([GIANT]) : claimNode([claimComment('alice', ago(HOUR))]),
+  )
+  const { results } = await source.claims(makeIssues(4))
+  // Whole (too large), then 1-2 and 3-4; 3-4 is too large, and 3 alone is too large: that is the
+  // whole budget of 4 requests, so issue 4 is not reached and is left out for this turn.
+  assert.deepEqual(
+    results.map((r) => r.id),
+    [1, 2],
+  )
+  assert.equal(calls.length, 4)
+  assert.deepEqual(
+    calls.map((call) => Object.keys(call.variables).filter((key) => key[0] === 'k').length),
+    [4, 2, 2, 1],
+  )
+})
+
+test('the requests of one run are capped, and what the budget does not reach is left out', async () => {
+  const { calls, source } = serving(() => claimNode([GIANT]))
+  const { results } = await source.claims(makeIssues(8))
+  assert.equal(calls.length, 4)
+  assert.deepEqual(results, [])
+})
+
+test('an issue with more than ten comments gets one request for the older ones, up to 30 in all', async () => {
+  const older = Array.from({ length: 20 }, (_, i) => claimComment(`older${i}`, ago(DAY), 'hello'))
+  older[0] = claimComment('early-taker', ago(3 * DAY))
+  const newest = Array.from({ length: 10 }, (_, i) => claimComment(`n${i}`, ago(HOUR), 'hello'))
+  const fetch = async (_url: unknown, init: any) => {
+    const { query, variables } = JSON.parse(init.body)
+    calls.push({ query, variables })
+    if (query.includes('query ClaimComments')) {
+      return new Response(
+        JSON.stringify({
+          data: { rateLimit: RATE, r0: { issue: { comments: { nodes: older } } } },
+        }),
+      )
+    }
+    const comments = {
+      totalCount: 40,
+      pageInfo: { hasPreviousPage: true, startCursor: 'CUR' },
+      nodes: newest,
+    }
+    return new Response(
+      JSON.stringify({ data: { rateLimit: RATE, r0: { issue: claimNode([], [], { comments }) } } }),
+    )
+  }
+  const calls: { query: string; variables: Record<string, any> }[] = []
+  const { results } = await new GraphQLSource('tkn', fetch as any).claims(makeIssues(1))
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1]!.variables, { o0: 'example-org', n0: 'tool', k0: 1, c0: 'CUR' })
+  assert.match(calls[1]!.query, /comments\(last: 20, before: \$c0\)/)
+  const nodes = (results[0]!.issue as any).comments.nodes
+  assert.equal(nodes.length, 30)
+  // The older comment now counts: it is the earliest claim.
+  assert.equal(evaluateClaims(results[0]!.issue, NOW, REPO)?.by, 'early-taker')
+  // Beyond the newest 30 nothing is read (documented limit); evaluation takes at most 30.
+  assert.equal(
+    evaluateClaims(
+      claimNode([
+        claimComment('far', ago(DAY)),
+        ...older.slice(1).map((c) => ({ ...c })),
+        claimComment('x', ago(HOUR), 'hi'),
+        ...newest,
+      ]),
+      NOW,
+      REPO,
+    ),
+    null,
+  )
+})
+
+test('older comments that are too large are skipped, the newest ones stay', async () => {
+  const fetch = async (_url: unknown, init: any) => {
+    const { query } = JSON.parse(init.body)
+    calls++
+    if (query.includes('query ClaimComments')) {
+      return new Response(
+        JSON.stringify({
+          data: { rateLimit: RATE, r0: { issue: { comments: { nodes: [GIANT] } } } },
+        }),
+      )
+    }
+    const comments = {
+      totalCount: 40,
+      pageInfo: { hasPreviousPage: true, startCursor: 'CUR' },
+      nodes: [claimComment('alice', ago(HOUR))],
+    }
+    return new Response(
+      JSON.stringify({ data: { rateLimit: RATE, r0: { issue: claimNode([], [], { comments }) } } }),
+    )
+  }
+  let calls = 0
+  const { results } = await new GraphQLSource('tkn', fetch as any).claims(makeIssues(1))
+  assert.equal(calls, 2)
+  assert.equal(evaluateClaims(results[0]!.issue, NOW, REPO)?.by, 'alice')
+})
+
+test('an issue that cannot be read at all leaves its old claim and read time untouched', async () => {
+  const { db, source } = await listed(2)
+  source.claimNodes.set(1, claimNode([claimComment('alice', ago(HOUR))]))
+  source.claimNodes.set(2, claimNode([claimComment('bob', ago(HOUR))]))
+  await runCollector(db, source, NOW, { siteOrigin: ORIGIN })
+  const before = claims(db)
+  // Task 2 is now too large to read alone: the source leaves it out.
+  source.claimNodes.delete(2)
+  source.claimNodes.set(1, claimNode([]))
+  const later = new Date(NOW.getTime() + 10 * 60_000)
+  await runCollector(db, source, later, { siteOrigin: ORIGIN })
+  const after = claims(db)
+  assert.equal(after[0]!.claim_by, null)
+  assert.equal(after[1]!.claim_by, before[1]!.claim_by)
+  assert.equal(after[1]!.claim_read_at, before[1]!.claim_read_at)
+  assert.notEqual(after[1]!.claim_tried_at, before[1]!.claim_tried_at)
+})
+
+// ---- At most 5 claims per login.
+
+test('one login holds at most 5 claims at a time: the earliest, in the list and the JSON', async () => {
+  const db = createTestDb()
+  const source = new FakeSource(
+    Array.from({ length: 7 }, (_, i) => issue({ id: i + 1, name: `r${i + 1}`, repoId: i + 1 })),
+  )
+  await runCollector(db, source, new Date(), { siteOrigin: ORIGIN })
+  // Task n was claimed n days ago by 'Alice' (and task 7 also by someone else, who holds one).
+  db.raw.exec(`UPDATE tasks SET claim_by = CASE WHEN id = 7 THEN 'bob' ELSE 'Alice' END,
+    claim_kind = 'comment', claim_read_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'),
+    claim_at = strftime('%Y-%m-%dT%H:%M:%SZ','now', '-' || (id % 6 + 1) || ' hours'),
+    label_verified_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), marked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')`)
+  const tasks = await listVisibleTasks(db, new Date())
+  const taken = tasks.filter((t) => t.claim)
+  assert.equal(taken.filter((t) => t.claim!.by === 'Alice').length, 5)
+  assert.equal(taken.filter((t) => t.claim!.by === 'bob').length, 1)
+  // The dropped one is the latest of Alice's six: id 6 (id % 6 + 1 = 1 hour is the newest... ids 1..6 give 2..6,1).
+  const dropped = tasks.filter((t) => !t.claim && t.claim_by === 'Alice')
+  assert.equal(dropped.length, 1)
+  assert.equal(dropped[0]!.id, 6)
+  assert.equal(dropped[0]!.claim_graph_key, null)
+  const body = (await (await request(db, '/api/tasks.json')).json()) as any
+  assert.equal(body.tasks.filter((t: any) => t.claim?.by === 'Alice').length, 5)
+})
+
+test('the public graph route serves only a claimant whose claim holds now', async () => {
+  const { db } = await listed(1)
+  db.raw.exec(`INSERT INTO graphs (key, levels, fetched_at, checked_at)
+    VALUES ('alice', '0123401', strftime('%Y-%m-%dT%H:%M:%SZ','now'), 'x')`)
+  const claimWith = (at: string, read: string) =>
+    db.raw.exec(`UPDATE tasks SET claim_by = 'alice', claim_kind = 'comment', claim_at = ${at},
+      claim_read_at = ${read}, label_verified_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')`)
+  const now = `strftime('%Y-%m-%dT%H:%M:%SZ','now')`
+  claimWith(now, now)
+  assert.equal((await request(db, '/graph/alice.svg')).status, 200)
+  claimWith(`strftime('%Y-%m-%dT%H:%M:%SZ','now','-8 days')`, now)
+  assert.equal((await request(db, '/graph/alice.svg')).status, 404)
+  claimWith(now, `strftime('%Y-%m-%dT%H:%M:%SZ','now','-2 days')`)
+  assert.equal((await request(db, '/graph/alice.svg')).status, 404)
 })

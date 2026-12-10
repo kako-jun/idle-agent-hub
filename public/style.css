@@ -385,10 +385,10 @@ ol {
   height: auto;
 }
 
-/* Someone has taken the task: a quiet line and a sentence, their own graph, the rest a little paler. */
-.claimed .task-mascot,
-.claimed .task-main > :not(.claim) {
-  opacity: 0.85;
+/* Someone has taken the task: a quiet line and a sentence and their own graph. Only the picture is
+   paler: text is never dimmed, so that every colour keeps its contrast. */
+.claimed .task-mascot {
+  opacity: 0.7;
 }
 
 .claim-line {

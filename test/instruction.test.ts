@@ -6,11 +6,24 @@ import { CLAIM_MARKER } from '../src/config.ts'
 import { buildInstruction, INSTRUCTION_TEMPLATE, publicTemplate } from '../src/instruction.ts'
 import { ORIGIN } from './helpers/data.ts'
 
-test('the template equals the text in docs/design.md section 8', () => {
+test('the template equals the text in docs/design.md section 8, character for character', () => {
   const doc = readFileSync(new URL('../docs/design.md', import.meta.url), 'utf8')
   const section = doc.slice(doc.indexOf('## 8. The instruction text'))
-  const specified = section.match(/```text\n([\s\S]*?)\n```/)?.[1]
+  const blocks = [
+    ...section.slice(0, section.indexOf('\n## 9.')).matchAll(/```text\n([\s\S]*?)\n```/g),
+  ]
+  // Exactly one specification block in section 8.
+  assert.equal(blocks.length, 1)
+  const specified = blocks[0]![1]!
+  assert.ok(specified.length > 1000)
+  // Line by line first, so that a failure names the line; then the whole text.
+  const have = INSTRUCTION_TEMPLATE.split('\n')
+  const want = specified.split('\n')
+  for (let i = 0; i < Math.max(have.length, want.length); i++) {
+    assert.equal(have[i], want[i], `line ${i + 1} differs`)
+  }
   assert.equal(INSTRUCTION_TEMPLATE, specified)
+  assert.equal(INSTRUCTION_TEMPLATE.length, specified.length)
 })
 
 test('output equals the template with origin and URL filled', () => {

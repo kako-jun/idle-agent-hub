@@ -3,7 +3,7 @@ import {
   CLAIM_MARKER,
   CLAIM_MAX_AGE_MS,
   CLAIM_REFERENCES,
-  CLAIM_COMMENTS,
+  CLAIM_COMMENTS_MAX,
   CLAIM_VALID_MS,
 } from './config.ts'
 import { isOwner, isPositiveInt, isRepoName } from './text.ts'
@@ -16,32 +16,48 @@ export type Claim = { by: string; kind: ClaimKind; at: string; url: string | nul
 // Only the start of a comment is looked at: the line is short, a comment may be 65 KB, and the work
 // must stay small however many comments hostile text brings.
 const LOOKED_AT = 1000
-const LOOKED_LINES = 40
-const FENCE = /^(?:`{3,}|~{3,})/
+const LOOKED_LINES = 20
+// A fence may follow up to 3 spaces and a list marker; with 4 or more spaces (or a tab) the line is
+// indented code, which is not a fence.
+const FENCE_OPEN = /^(?:[-*+] +|\d{1,9}[.)] +)?(`{3,}|~{3,})/
+const FENCE_CLOSE = /^(`{3,}|~{3,})$/
+// Text that GitHub does not show, or shows folded away: the rest of the comment is not read.
+const HIDDEN = /^<(?:!--|details)/i
+
+/** Lower-case the ASCII letters only (`toLowerCase` also folds U+212A KELVIN SIGN into "k"). */
+const asciiLower = (text: string) => text.replace(/[A-Z]/g, (c) => c.toLowerCase())
 
 /**
- * Is there a line that is exactly the marker (without case, spaces and tabs around it allowed)?
- * A quoted line (`> ...`), a line with other text, and everything inside a code fence do not
- * count: they quote the marker, they do not say it. An unclosed fence hides the rest.
+ * Is there a line that is exactly the marker, without regard to ASCII case? Up to 3 spaces may come
+ * before it, and spaces and tabs after it. Other white space (a tab or 4 spaces before it, a no-break
+ * space, a byte order mark) makes it a different line. These do not count: the marker inside other
+ * text, a quoted line (`> ...`), a list item, indented code, anything inside a code fence (also one
+ * opened in a list item; an unclosed fence hides the rest), and everything from a line that starts an
+ * HTML comment or a `<details>` block (limit: that is read as hidden text, not as a claim).
  */
 export function hasClaimLine(body: string): boolean {
   const text = body.slice(0, LOOKED_AT)
   // Cheap way out for the usual comment, which does not say it at all.
+  // (toLowerCase may let more through than the exact test below, never less.)
   if (!text.toLowerCase().includes(CLAIM_MARKER)) return false
   let fence: string | null = null
   for (const raw of text.split(/\r\n|[\n\r]/, LOOKED_LINES)) {
-    const line = raw.trim()
-    const opening = FENCE.exec(line)?.[0]
+    // Indented code (4 spaces or a tab) is neither a fence nor a claim.
+    if (/^(?: {4}|\t)/.test(raw)) continue
+    const line = raw.replace(/^ +/, '').replace(/[ \t]+$/, '')
     if (fence !== null) {
       // A fence is closed by a line of the same mark that is at least as long.
-      if (opening && opening[0] === fence[0] && opening.length >= fence.length) fence = null
+      const mark = FENCE_CLOSE.exec(line)?.[1]
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = null
       continue
     }
+    const opening = FENCE_OPEN.exec(line)?.[1]
     if (opening) {
       fence = opening
       continue
     }
-    if (line.toLowerCase() === CLAIM_MARKER) return true
+    if (HIDDEN.test(line)) return false
+    if (line.length === CLAIM_MARKER.length && asciiLower(line) === CLAIM_MARKER) return true
   }
   return false
 }
@@ -70,7 +86,11 @@ function time(value: unknown): number | null {
  * request, the issue author's own claim, bots and anything else are not claims. The earliest valid
  * one is kept; the number of other people is counted.
  */
-export function evaluateClaims(node: unknown, now: Date): Claim | null | undefined {
+export function evaluateClaims(
+  node: unknown,
+  now: Date,
+  repository: { owner: string; name: string },
+): Claim | null | undefined {
   if (!isObject(node) || !isObject(node.comments) || !isObject(node.timelineItems)) return undefined
   const comments = node.comments.nodes
   const references = node.timelineItems.nodes
@@ -83,7 +103,7 @@ export function evaluateClaims(node: unknown, now: Date): Claim | null | undefin
       : null
 
   const found: Candidate[] = []
-  for (const comment of comments.slice(-CLAIM_COMMENTS)) {
+  for (const comment of comments.slice(-CLAIM_COMMENTS_MAX)) {
     if (!isObject(comment) || typeof comment.body !== 'string') continue
     const by = person(comment.author)
     const at = time(comment.createdAt)
@@ -97,12 +117,16 @@ export function evaluateClaims(node: unknown, now: Date): Claim | null | undefin
       continue
     const by = person(source.author)
     const at = time(source.createdAt)
-    const repository = isObject(source.repository) ? source.repository : null
-    const owner = isObject(repository?.owner) ? repository.owner.login : null
+    const base = isObject(source.repository) ? source.repository : null
+    const owner = isObject(base?.owner) ? base.owner.login : null
     // The address is built from validated parts, never copied from the answer.
     if (by === null || at === null || by.toLowerCase() === author) continue
-    if (!isOwner(owner) || !isRepoName(repository?.name) || !isPositiveInt(source.number)) continue
-    const url = `https://github.com/${owner}/${repository.name}/pull/${source.number}`
+    if (!isOwner(owner) || !isRepoName(base?.name) || !isPositiveInt(source.number)) continue
+    // Only a pull request into this issue's repository (from a fork or not): one in another
+    // repository that merely mentions the issue is not a claim.
+    if (owner.toLowerCase() !== repository.owner.toLowerCase()) continue
+    if (base.name.toLowerCase() !== repository.name.toLowerCase()) continue
+    const url = `https://github.com/${owner}/${base.name}/pull/${source.number}`
     found.push({ by, kind: 'pr', at, url })
   }
   if (found.length === 0) return null

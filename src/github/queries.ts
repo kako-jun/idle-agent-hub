@@ -1,4 +1,10 @@
-import { BADGE_ISSUE_PAGE, CLAIM_COMMENTS, CLAIM_REFERENCES, README_PATHS } from '../config.ts'
+import {
+  BADGE_ISSUE_PAGE,
+  CLAIM_COMMENTS,
+  CLAIM_COMMENTS_MAX,
+  CLAIM_REFERENCES,
+  README_PATHS,
+} from '../config.ts'
 
 export const SEARCH_TASKS_QUERY = `query SearchTasks($q: String!, $first: Int!, $after: String) {
   rateLimit { cost remaining resetAt }
@@ -125,7 +131,7 @@ export function buildClaimsQuery(count: number): string {
     issue(number: $k${i}) {
       state
       author { ${PERSON} }
-      comments(last: ${CLAIM_COMMENTS}) { nodes { createdAt body author { ${PERSON} } } }
+      comments(last: ${CLAIM_COMMENTS}) { totalCount pageInfo { hasPreviousPage startCursor } nodes { createdAt body author { ${PERSON} } } }
       timelineItems(last: ${CLAIM_REFERENCES}, itemTypes: [CROSS_REFERENCED_EVENT]) {
         nodes { __typename
           ... on CrossReferencedEvent { source { __typename
@@ -137,4 +143,26 @@ export function buildClaimsQuery(count: number): string {
     )
     .join('\n')
   return `query Claims(${variables}) {\n  rateLimit { cost remaining resetAt }\n${issues}\n}`
+}
+
+/**
+ * The older comments of `count` issues that have more than the first query's newest ones (aliases
+ * r0..): the ones before the cursor `$c<i>` that the first answer gave, up to the total of
+ * CLAIM_COMMENTS_MAX. Variables only, as above.
+ */
+export function buildClaimCommentsQuery(count: number): string {
+  const indexes = Array.from({ length: count }, (_, index) => index)
+  const variables = indexes
+    .map((i) => `$o${i}: String!, $n${i}: String!, $k${i}: Int!, $c${i}: String!`)
+    .join(', ')
+  const issues = indexes
+    .map(
+      (i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) {
+    issue(number: $k${i}) {
+      comments(last: ${CLAIM_COMMENTS_MAX - CLAIM_COMMENTS}, before: $c${i}) { nodes { createdAt body author { ${PERSON} } } }
+    }
+  }`,
+    )
+    .join('\n')
+  return `query ClaimComments(${variables}) {\n  rateLimit { cost remaining resetAt }\n${issues}\n}`
 }

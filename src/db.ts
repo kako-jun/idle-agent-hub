@@ -1,5 +1,8 @@
 import {
   BADGE_STALE_AFTER_MS,
+  CLAIM_MAX_AGE_MS,
+  CLAIM_MAX_PER_LOGIN,
+  CLAIM_VALID_MS,
   GRAPH_MAX_AGE_MS,
   MAX_TASKS_PER_REPO,
   PURGE_AFTER_MS,
@@ -117,6 +120,29 @@ const WANTED_GRAPHS = `SELECT ${GRAPH_KEY} AS key
   WHERE t.claim_by IS NOT NULL AND NOT ${BLOCKED}`
 
 /**
+ * One login's claims count at most CLAIM_MAX_PER_LOGIN at a time: the earliest ones. The rest are
+ * shown as free tasks (without the taker's graph), on the page and in the JSON alike.
+ */
+function capClaims<T extends { id: number; claim: Claim | null; claim_graph_key: string | null }>(
+  tasks: T[],
+): T[] {
+  const byTime = tasks
+    .filter((task) => task.claim)
+    .sort((a, b) => Date.parse(a.claim!.at) - Date.parse(b.claim!.at) || a.id - b.id)
+  const counts = new Map<string, number>()
+  const dropped = new Set<number>()
+  for (const task of byTime) {
+    const login = task.claim!.by.toLowerCase()
+    const held = counts.get(login) ?? 0
+    counts.set(login, held + 1)
+    if (held >= CLAIM_MAX_PER_LOGIN) dropped.add(task.id)
+  }
+  return tasks.map((task) =>
+    dropped.has(task.id) ? { ...task, claim: null, claim_graph_key: null } : task,
+  )
+}
+
+/**
  * The only query the public page and the JSON use. Fail closed: anything doubtful is hidden. A
  * labelled task does not wait for the README, a badge listing does (docs/design.md 4 and 5).
  */
@@ -166,7 +192,7 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
       graphSince,
     )
     .all<Omit<VisibleTask, 'claim'>>()
-  const tasks = results.map((task) => ({ ...task, claim: activeClaim(task, now) }))
+  const tasks = capClaims(results.map((task) => ({ ...task, claim: activeClaim(task, now) })))
   // A task that someone has taken stays in the list but after the free ones (the sort is stable).
   return [...tasks.filter((task) => !task.claim), ...tasks.filter((task) => task.claim)]
 }
@@ -558,7 +584,12 @@ export async function saveGraphs(db: Db, updates: GraphUpdate[], now: string): P
  * Levels of a wanted graph fetched since `since`, or null. Public requests come here, so only the
  * repositories behind this key are looked up, through the (owner_lc, name_lc) index.
  */
-export async function visibleGraph(db: Db, key: string, since: string): Promise<string | null> {
+export async function visibleGraph(
+  db: Db,
+  key: string,
+  since: string,
+  now: Date,
+): Promise<string | null> {
   const [owner = '', name] = key.split('/')
   const repository =
     name === undefined
@@ -568,7 +599,9 @@ export async function visibleGraph(db: Db, key: string, since: string): Promise<
   const taker =
     name === undefined
       ? ` OR EXISTS (SELECT 1 FROM tasks t JOIN repos r ON r.id = t.repo_id
-                     WHERE lower(t.claim_by) = ? AND t.claim_by IS NOT NULL AND NOT ${BLOCKED})`
+                     WHERE lower(t.claim_by) = ? AND t.claim_by IS NOT NULL
+                       AND t.claim_read_at >= ? AND (t.claim_kind = 'pr' OR t.claim_at >= ?)
+                       AND NOT ${BLOCKED})`
       : ''
   const row = await db
     .prepare(
@@ -576,7 +609,14 @@ export async function visibleGraph(db: Db, key: string, since: string): Promise<
          AND (EXISTS (SELECT 1 FROM repos r CROSS JOIN tasks t ON t.repo_id = r.id
                       WHERE ${repository} AND NOT ${BLOCKED})${taker})`,
     )
-    .bind(key, since, owner, ...(name === undefined ? [owner] : [name]))
+    .bind(
+      key,
+      since,
+      owner,
+      ...(name === undefined
+        ? [owner, isoBefore(now, CLAIM_MAX_AGE_MS), isoBefore(now, CLAIM_VALID_MS)]
+        : [name]),
+    )
     .first<{ levels: string }>()
   return row?.levels ?? null
 }

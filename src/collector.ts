@@ -523,7 +523,8 @@ async function claimStage(context: Context): Promise<void> {
   const updates: ClaimUpdate[] = []
   let unreadable = 0
   for (const { id, issue } of answer.results) {
-    const claim = evaluateClaims(issue, now)
+    const target = targets.find((candidate) => candidate.id === id)!
+    const claim = evaluateClaims(issue, now, target)
     // An answer that cannot be understood changes nothing.
     if (claim === undefined) unreadable += 1
     else updates.push({ id, claim })
