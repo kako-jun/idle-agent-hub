@@ -132,7 +132,7 @@ export function termsPage(): Html {
 
         <p><a href="/">Back to the task list</a></p>
       </main>
-      ${siteFooter()}`,
+      ${siteFooter('terms')}`,
     { script: false, icons: false },
   )
 }

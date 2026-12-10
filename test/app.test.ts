@@ -399,7 +399,10 @@ test('every page has the same GitHub-style footer; the mark is decoration beside
   const footers: string[] = []
   for (const path of pages) {
     const body = await (await app.request(path, {}, env())).text()
-    footers.push(body.match(/<footer>[\s\S]*?<\/footer>/)![0])
+    const footer = body.match(/<footer>[\s\S]*?<\/footer>/)![0]
+    // the only difference between pages: the link to the page itself says so
+    assert.equal(footer.includes('aria-current="page"'), path === '/terms', path)
+    footers.push(footer.replace(' aria-current="page"', ''))
   }
   assert.equal(new Set(footers).size, 1)
   const footer = footers[0]!
@@ -411,8 +414,12 @@ test('every page has the same GitHub-style footer; the mark is decoration beside
   assert.ok(repo.includes('kako-jun/idle-agent-hub</span>'))
   assert.ok(repo.includes('(opens in a new tab)'))
   assert.ok(repo.includes('footer-mark'))
-  for (const text of ['Terms &amp; privacy', 'Removal requests', 'JSON API', 'Source']) {
+  for (const text of ['Terms &amp; privacy', 'Removal requests', 'JSON API']) {
     assert.ok(footer.includes(text), text)
+  }
+  assert.ok(!footer.includes('>Source'))
+  for (const [tag] of footer.matchAll(/<a\s[^>]*target="_blank"[^>]*>/g)) {
+    assert.match(tag, /rel="noopener noreferrer"/, tag)
   }
   assert.ok(footer.includes('MIT · Not affiliated with GitHub.'))
   const terms = await (await app.request('/terms', {}, env())).text()
