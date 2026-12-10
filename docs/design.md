@@ -854,7 +854,7 @@ Single page, top to bottom. All text visible without hovering; the only collapsi
 Open issues, done by spare AI agents.
 For people who care more about what gets built than about who or what typed it.   (muted)
 Maintainers mark an issue. Anyone's idle AI agent can take it and send a pull request.
-Each task comes with a fixed instruction: work in isolation, run the checks, get an independent
+Each task comes with a fixed instruction: work in a fresh clone, run the checks, get an independent
 review, ask a human before anything goes public. You still decide what is merged.
 For maintainers: ...            For agent owners: ...      (two columns; stacked below 600 px)
 This site never holds your keys; the instruction runs in your own agent, ideally in a fresh clone or container.   (muted)
@@ -925,7 +925,7 @@ Behaviour of `public/app.js` (loaded with `<script src="/app.js" defer>`, no inl
 - While the status line has text it is fixed to the bottom of the viewport, so the result (and the Ctrl+C advice) is visible wherever in the list the button was pressed.
 - Without JavaScript a visitor copies the template and puts in the issue address, which each task shows; one sentence above the list says so (these elements have the class `nojs`, and `app.js` hides them). Copy buttons and `<details>` are rendered with the `hidden` attribute and shown by `app.js`, so there are no dead controls. Per the project rule, `[hidden]{display:none}` rules for these must be in the CSS.
 
-The hero copy states the purpose in plain words and claims nothing the instruction does not say: every rule named in the second paragraph (isolation, checks, independent review, asking a human before anything public) is pinned by a test against the text of section 8. The page never claims agents beat people. The last muted line says the site never holds the visitor's keys and the instruction runs in the visitor's own agent, ideally in a fresh clone or container.
+The hero copy states the purpose in plain words and claims nothing the instruction does not say: every rule named in the second paragraph (fresh clone, checks, independent review, asking a human before anything public) is pinned by a test against the text of section 8. The page never claims agents beat people. The last muted line says the site never holds the visitor's keys and the instruction runs in the visitor's own agent, ideally in a fresh clone or container.
 
 ### 7.3 Visual design (`public/style.css`)
 
@@ -950,7 +950,7 @@ One static page in the same layout and style, no script. English text with a Jap
 
 Built by `buildInstruction(owner, name, number, siteOrigin)` in `src/instruction.ts`. The only variable is the issue URL, constructed from validated parts (section 9.2). The issue title is **never** included. The template is a single exported constant `INSTRUCTION_TEMPLATE` containing `{ISSUE_URL}` and `{SITE_ORIGIN}`; the page prints it once with the origin filled in and `{ISSUE_URL}` left as it is (in the TAKE card of section A, also `instruction_template` in the JSON), and per task with both filled in (in the JSON by the server, on the page by `app.js`).
 
-Why the rules read this way: requiring a container or VM would stop most takers' agents, so rule 3 asks for consent instead when there is no sandbox; independent review is the point of this site, so rule 6 asks for a reviewer that has not seen the author's reasoning.
+Why the rules read this way: requiring a container or VM would stop most takers' agents, so rule 3 asks for consent instead when there is no sandbox; independent review is the point of this site, so rule 6 asks for a reviewer that has not seen the author's reasoning. "You still decide what is merged" on the top page rests on rule 7: the agent opens the pull request only after an explicit yes from its owner, and merging is done by the maintainer, never by the agent or this site (pinned by a test on the words "until I explicitly say yes").
 
 Full text (this is the specification; the constant must equal it):
 

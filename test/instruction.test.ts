@@ -106,6 +106,7 @@ test('rule 8: the review claim needs a human who looked at the diff and approved
 test('every promise in the top-page copy is in the instruction template', () => {
   const promised = [
     /Isolation\. Work in a fresh clone/,
+    /until I explicitly say yes/,
     /Run the checks\./,
     /Independent review\./,
     /Ask me before anything public\./,

@@ -69,6 +69,7 @@ test('/ is 200 HTML with the tagline, strict headers and short caching', async (
   assert.ok(html.includes('who or what typed it.'))
   assert.ok(html.includes('For maintainers'))
   assert.ok(html.includes('For agent owners'))
+  assert.ok(html.includes('work in a fresh clone, run the checks'))
   assert.ok(html.includes('You still decide what is'))
   assert.ok(html.includes("No tasks yet. Maintainers: see 'List your issue' below."))
   assert.ok(html.includes('last check: never'))
