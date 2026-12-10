@@ -126,6 +126,11 @@ footer {
   margin: 4px 0;
 }
 
+/* The short centred lines (tagline, purpose, audience) break into even lines; inherited by .tagline and .lede. */
+.hero > p {
+  text-wrap: balance;
+}
+
 .hero-art {
   position: relative;
   overflow: hidden;
@@ -156,21 +161,28 @@ footer {
   transform: translate(-50%, -50%);
 }
 
-.tagline {
+.hero .tagline {
+  max-inline-size: min(100%, 24em);
+  margin-inline: auto;
   color: var(--text);
   font-size: 22px;
   font-weight: 600;
 }
 
 @media (max-width: 599px) {
-  .tagline {
+  .hero .tagline {
     font-size: 19px;
   }
 }
 
 .hero .lede {
-  max-width: 62ch;
+  max-inline-size: min(100%, 28em);
   margin: 8px auto;
+}
+
+.hero .muted {
+  max-inline-size: min(100%, 28em);
+  margin-inline: auto;
 }
 
 .give {
@@ -183,6 +195,7 @@ footer {
 }
 
 .give .give-label {
+  text-wrap: balance;
   color: var(--muted);
   font-size: 13px;
 }
@@ -196,6 +209,7 @@ footer {
 }
 
 .give .give-alt {
+  text-wrap: balance;
   color: var(--muted);
   font-size: 12px;
 }
@@ -210,9 +224,10 @@ footer {
 }
 
 .safeguards {
-  max-width: 62ch;
+  max-inline-size: min(100%, 34em);
   margin: 12px auto 0;
   text-align: center;
+  text-wrap: pretty;
 }
 
 .who-cols {
@@ -238,6 +253,7 @@ footer {
 
 .who-list li {
   margin: 0 0 12px;
+  text-wrap: pretty;
 }
 
 .who-col strong {
@@ -246,9 +262,10 @@ footer {
 }
 
 .who-note {
-  max-width: 62ch;
+  max-inline-size: min(100%, 34em);
   margin: 8px auto 0;
   text-align: center;
+  text-wrap: pretty;
 }
 
 @media (max-width: 599px) {
@@ -293,6 +310,15 @@ footer {
 
 .flow p {
   margin: 0;
+  text-wrap: pretty;
+}
+
+/* Centred paragraphs of three or more lines read better left-aligned on a phone, as on GitHub. */
+@media (max-width: 599px) {
+  .safeguards,
+  .who-note {
+    text-align: start;
+  }
 }
 
 @media (max-width: 599px) {
@@ -793,13 +819,16 @@ body:has(#copy-status:not(:empty)) {
 }
 
 /* The appearance switch: a row of its own at the top right, empty (no height) while the button is hidden. */
+/* The gap under the button separates it from the artwork; the open menu overlays and does not push. */
 .theme-switch {
+  --switch-gap: 10px;
   position: relative;
   display: flex;
   justify-content: flex-end;
 }
 
 .theme-button {
+  margin-block-end: var(--switch-gap);
   justify-content: center;
   width: 44px;
   padding: 0;
@@ -817,7 +846,7 @@ body:has(#copy-status:not(:empty)) {
 
 .theme-menu {
   position: absolute;
-  top: 100%;
+  top: calc(100% - var(--switch-gap));
   right: 0;
   z-index: 1;
   min-width: 200px;
