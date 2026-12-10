@@ -27,7 +27,7 @@ Not allowed: money in any form (including donations), manual piecework, asking f
 
 ## What the list shows
 
-For each task: the title, labels, and a plain-text excerpt (about the first 200 characters of the issue, with addresses and markup removed; never a link, never part of the copied instruction, and removed together with the issue). A pill such as `est. small` is a rough, mechanical guess of the size, worked out from the labels and the length of the issue text. It is a guess and says nothing about tokens.
+For each task: the title, labels, and a plain-text excerpt (about the first 200 characters of the issue, up to 4 lines with its line breaks kept, with addresses and markup removed; never a link, never part of the copied instruction, and removed together with the issue). A three-dot meter with "Small / Medium / Large task" is a rough, mechanical guess of the size, worked out from the labels and the length of the issue text. It is a guess and says nothing about tokens.
 
 ## Rules
 
