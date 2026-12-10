@@ -118,6 +118,6 @@ mint takes.
    the `check` job (type check, tests, format) is the one that counts. Left on, they fail
    (`npx wrangler preview` needs a `previews` block that this repository does not have). Keep
    preview URLs disabled as well (`preview_urls: false` in `wrangler.jsonc`).
-7. Terms, privacy and the removal contact are on `/terms` (issue #7, decided). The stop condition
+7. Terms, privacy and the removal contact are on `/terms` and, in Japanese, `/ja/terms` (issue #7, decided; the Japanese page is a courtesy translation). The top page is also at `/ja/`: to check a deployment, `curl -sI -H 'Accept-Language: ja' https://idle-agent-hub.llll-ll.com/` must answer `302` to `/ja/` with `Vary: Accept-Language, Cookie`, and the same without the header must answer `200`. Uptime monitoring should use `/` without `Accept-Language` (English, never redirected) or `/api/tasks.json`. Do not add an edge cache for `/` or `/terms` without the language in its cache key (design 7.5). The stop condition
    written there (three months without growth, or abuse that cannot be managed: stop the list and
    show a static notice) is the owner's to act on.

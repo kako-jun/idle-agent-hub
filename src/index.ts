@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { Hono } from 'hono'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { runCollector } from './collector.ts'
 import { DEFAULT_SITE_ORIGIN, README_TTL_MINUTES } from './config.ts'
 import { lastRun, listVisibleTasks, type Db } from './db.ts'
@@ -7,6 +7,14 @@ import { FixtureSource } from './github/fixture.ts'
 import { GraphQLSource } from './github/graphql.ts'
 import type { GitHubSource, GraphSource } from './github/source.ts'
 import { graphSvg, readGraph, runGraphCollector } from './graphs.ts'
+import {
+  chooseLang,
+  langOfPath,
+  pagePaths,
+  setCookieHeader,
+  TWIN_PAGES,
+  type Lang,
+} from './i18n/lang.ts'
 import { buildInstruction, publicTemplate } from './instruction.ts'
 import { homePage } from './render/home.ts'
 import { notFoundPage } from './render/not-found.ts'
@@ -40,23 +48,74 @@ export const app = new Hono<{ Bindings: Env }>()
 
 app.use('*', securityHeaders)
 
-app.get('/', async (c) => {
-  const db = c.env.DB as Db
+// Languages (docs/design.md, Languages). English pages live at their own address and Japanese ones
+// under /ja/. Only the English page routes decide anything from the request: see `languageGate`.
+// Everything else (the JSON API, graphs, badges, the skill files) has one language and no twin.
+const VARY = 'Accept-Language, Cookie'
+
+const languageGate: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
+  // Only a page view is decided from the language; anything else falls through to the 404.
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return next()
+  const english = c.req.path
+  const twin = (lang: Lang) => pagePaths(english)[lang]
+  const secure = c.req.url.startsWith('https:')
+  // The footer link "English" (works without JavaScript): save the choice, then show the page.
+  const asked = c.req.query('lang')
+  if (asked === 'en' || asked === 'ja') {
+    c.header('Set-Cookie', setCookieHeader(asked, secure))
+    c.header('Cache-Control', 'no-store')
+    c.header('Vary', VARY)
+    return c.redirect(twin(asked), 302)
+  }
+  // The choice made on the site (cookie) beats the browser's language; no header (a crawler) is English.
+  if (
+    chooseLang(c.req.header('Cookie') ?? null, c.req.header('Accept-Language') ?? null) === 'ja'
+  ) {
+    c.header('Cache-Control', 'no-store')
+    c.header('Vary', VARY)
+    return c.redirect(twin('ja'), 302)
+  }
+  // The English page itself can only be shown when the request did not ask for Japanese, so a shared
+  // cache must not give it to someone whose cookie or Accept-Language does.
+  c.header('Vary', VARY)
+  await next()
+}
+
+for (const english of TWIN_PAGES) app.use(english, languageGate)
+
+async function renderHome(env: Env, lang: Lang) {
+  const db = env.DB as Db
   const now = new Date()
-  const page = homePage({
+  return homePage({
     tasks: await listVisibleTasks(db, now),
     lastRun: await lastRun(db),
-    siteOrigin: siteOrigin(c.env),
+    siteOrigin: siteOrigin(env),
     now,
+    lang,
   })
-  c.header('Cache-Control', CACHE)
-  return c.html(page)
-})
+}
 
-app.get('/terms', (c) => {
-  c.header('Cache-Control', CACHE)
-  return c.html(termsPage())
-})
+for (const lang of ['en', 'ja'] as const) {
+  app.get(pagePaths('/')[lang], async (c) => {
+    const page = await renderHome(c.env, lang)
+    c.header('Cache-Control', CACHE)
+    return c.html(page)
+  })
+  app.get(pagePaths('/terms')[lang], (c) => {
+    c.header('Cache-Control', CACHE)
+    return c.html(termsPage(siteOrigin(c.env), lang))
+  })
+}
+
+// The one-slash variants of the language pages go to the address that is served (`/ja` has no page of its
+// own; a trailing slash is not part of a page address).
+// The query string goes along (`/terms/?lang=ja` still saves the choice).
+const withQuery = (c: Context, to: string) => {
+  const at = c.req.url.indexOf('?')
+  return c.redirect(at < 0 ? to : to + c.req.url.slice(at), 301)
+}
+app.get('/ja', (c) => withQuery(c, '/ja/'))
+for (const path of ['/terms', '/ja/terms']) app.get(`${path}/`, (c) => withQuery(c, path))
 
 // The skill: two static files generated from the repository (scripts/build-skill.ts). No task,
 // title or database content is in them, and the site never rewrites them.
@@ -138,7 +197,9 @@ function isPagePath(path: string): boolean {
 app.notFound((c) => {
   c.header('Cache-Control', 'no-store')
   const reads = c.req.method === 'GET' || c.req.method === 'HEAD'
-  if (reads && isPagePath(c.req.path)) return c.html(notFoundPage(), 404)
+  if (reads && isPagePath(c.req.path)) {
+    return c.html(notFoundPage(siteOrigin(c.env), langOfPath(c.req.path)), 404)
+  }
   return c.text('Not found', 404)
 })
 

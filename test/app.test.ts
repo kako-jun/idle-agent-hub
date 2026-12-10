@@ -53,6 +53,9 @@ const unescape = (text: string) =>
 
 const count = (haystack: string, needle: string) => haystack.split(needle).length - 1
 
+// theme.js sets the colour mode before the first paint; lang.js (deferred) is the language switch.
+const SCRIPTS = ['<script src="/theme.js">', '<script src="/lang.js" defer>']
+
 const HTML_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; " +
   "form-action 'none'; frame-ancestors 'none'; object-src 'none'"
@@ -108,7 +111,7 @@ test('/ prints the template once; each task carries only its address', async () 
   const template = unescape(html.match(/<pre id="instruction-template">([\s\S]*?)<\/pre>/)![1]!)
   const buttons = html
     .match(/<button[^>]*>/g)!
-    .filter((button) => !/role="menuitemradio"|id="theme-button"/.test(button))
+    .filter((button) => !/role="menuitemradio"|id="(theme|lang)-button"/.test(button))
   // Two tasks, plus the "Give this to your agent" Copy button.
   assert.equal(buttons.length, 3)
   for (const button of buttons) assert.match(button, /\shidden[\s>]/)
@@ -278,8 +281,14 @@ test('centred text wraps evenly and the theme switch has room above the hero', a
     css,
     /@media \(max-width: 599px\)\s*\{\s*\.safeguards,\s*\.who-note\s*\{[^}]*text-align:\s*start/,
   )
-  assert.match(css, /\.theme-button\s*\{[^}]*margin-block-end:\s*var\(--switch-gap\)/)
-  assert.match(css, /\.theme-menu\s*\{[^}]*top:\s*calc\(100% - var\(--switch-gap\)\)/)
+  assert.match(
+    css,
+    /\.theme-button,\s*\.lang-button\s*\{[^}]*margin-block-end:\s*var\(--switch-gap\)/,
+  )
+  assert.match(
+    css,
+    /\.theme-menu,\s*\.lang-menu\s*\{[^}]*top:\s*calc\(100% - var\(--switch-gap\)\)/,
+  )
 })
 
 test('static assets get the non-HTML headers', async () => {
@@ -354,7 +363,7 @@ test('an unknown page path is a 404 page in the site style that links home', asy
     assert.match(body, /Page not found/, path)
     assert.match(body, /<a href="\/">/, path)
     // app.js expects the task list and would fail here; only theme.js is loaded.
-    assert.deepEqual(body.match(/<script[^>]*>/g), ['<script src="/theme.js">'], path)
+    assert.deepEqual(body.match(/<script[^>]*>/g), SCRIPTS, path)
   }
   const head = await app.request('/nope', { method: 'HEAD' }, env())
   assert.equal(head.status, 404)
@@ -424,7 +433,17 @@ test('app.js: a refused copy selects the instruction, and the late toggle keeps 
     closest: () => ({ querySelector: () => details }),
     addEventListener: on,
   }
-  const status = { textContent: '' }
+  const status = {
+    textContent: '',
+    dataset: {
+      copied: 'Copied',
+      copyInstruction: 'Copy instruction',
+      copy: 'Copy',
+      taskCopied: 'Instruction for {{task}} copied.',
+      giveCopied: 'The sentence for your agent is copied.',
+      failed: 'Copy failed. The text is selected.',
+    },
+  }
   runInNewContext(readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), {
     document: {
       getElementById: (id: string) =>
@@ -454,7 +473,10 @@ test('every page has the same GitHub-style footer; the mark is decoration beside
   const footers: string[] = []
   for (const path of pages) {
     const body = await (await app.request(path, {}, env())).text()
-    const footer = body.match(/<footer>[\s\S]*?<\/footer>/)![0]
+    // the language links point at the page's own twin, so they differ from page to page (own test below)
+    const footer = body
+      .match(/<footer>[\s\S]*?<\/footer>/)![0]
+      .replace(/<nav class="footer-lang"[\s\S]*?<\/nav>/, '')
     // the only difference between pages: the link to the page itself says so
     assert.equal(footer.includes('aria-current="page"'), path === '/terms', path)
     footers.push(footer.replace(' aria-current="page"', ''))
@@ -488,10 +510,10 @@ test('/terms is a page in the site style, linked from the footer, with working l
   assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP)
   const body = await response.text()
   assert.match(body, /<link rel="stylesheet" href="\/style.css" \/>/)
-  assert.deepEqual(body.match(/<script[^>]*>/g), ['<script src="/theme.js">'])
+  assert.deepEqual(body.match(/<script[^>]*>/g), SCRIPTS)
   for (const fact of [
     'idle-agent-hub: no',
-    'no analytics, no cookies',
+    'no analytics and no sign-in',
     'Cloudflare',
     'isolated environment',
     'no warranty',
@@ -506,7 +528,9 @@ test('/terms is a page in the site style, linked from the footer, with working l
   }
   for (const [, path] of body.matchAll(/href="(\/[^"]*)"/g)) {
     if (path === '/style.css') continue
-    assert.equal((await app.request(path, {}, env())).status, 200, path)
+    // the footer's "English" link saves the choice and sends on to the page
+    const expected = path.includes('?lang=') ? 302 : 200
+    assert.equal((await app.request(path, {}, env())).status, expected, path)
   }
 
   assert.ok(body.includes(`<code>${LABEL}</code>`))
@@ -514,7 +538,9 @@ test('/terms is a page in the site style, linked from the footer, with working l
   assert.ok(!hasOptOut('idle-agent-hub: yes'))
   assert.ok(body.includes('contribution calendar'))
 
-  assert.equal((await app.request('/terms/', {}, env())).status, 404)
+  const slash = await app.request('/terms/', {}, env())
+  assert.equal(slash.status, 301)
+  assert.equal(slash.headers.get('Location'), '/terms')
   assert.equal((await app.request('/terms', { method: 'HEAD' }, env())).status, 200)
 
   const home = await (await app.request('/', {}, env())).text()
@@ -626,7 +652,7 @@ test('every language colour class in LANGUAGE_CLASS exists in style.css with the
 })
 
 test('the terms page defines no unused icon symbols', async () => {
-  const html = await (await app.request('/terms')).text()
+  const html = await (await app.request('/terms', {}, env())).text()
   assert.ok(!html.includes('id="icon-star"') && !html.includes('id="icon-comment"'))
 })
 
@@ -726,7 +752,8 @@ test('the colour mode: both palettes, theme.js first in head, one switch on ever
       ),
       path,
     )
-    assert.equal(count(body, 'role="menuitemradio"'), 3, path)
+    // three for the appearance menu, three for the language menu
+    assert.equal(count(body, 'role="menuitemradio"'), 6, path)
     for (const label of ['Sync with system', 'Light', 'Dark'])
       assert.ok(body.includes(label), label)
     assert.match(body, /<button[^>]*id="theme-button"[^>]*aria-haspopup="menu"[^>]*hidden/, path)
