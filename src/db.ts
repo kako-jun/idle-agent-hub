@@ -7,6 +7,7 @@ import {
   STALE_AFTER_MS,
   VISIBLE_LIMIT,
 } from './config.ts'
+import { activeClaim, type Claim, type ClaimColumns } from './claims.ts'
 import type { Badge } from './mascots.ts'
 import type { SizeEstimate } from './size.ts'
 import { isoBefore } from './text.ts'
@@ -62,18 +63,23 @@ export type TaskRow = BadgeTaskRow & {
 
 export type ListedBy = 'label' | 'badge'
 
-export type VisibleTask = BadgeTaskRow & {
-  listed_by: ListedBy
-  /** When the label was placed; null for a badge listing. */
-  marked_at: string | null
-  owner: string
-  name: string
-  stars: number
-  primary_language: string | null
-  badge: Badge | null
-  /** Key of the activity graph to show; null when there is no data to show. */
-  graph_key: string | null
-}
+export type VisibleTask = BadgeTaskRow &
+  ClaimColumns & {
+    listed_by: ListedBy
+    /** When the label was placed; null for a badge listing. */
+    marked_at: string | null
+    owner: string
+    name: string
+    stars: number
+    primary_language: string | null
+    badge: Badge | null
+    /** Key of the activity graph to show; null when there is no data to show. */
+    graph_key: string | null
+    /** The taker's own graph (a user key); null when there is no claim or no data. */
+    claim_graph_key: string | null
+    /** The claim that holds now (decided at display time), or null: the task is free. */
+    claim: Claim | null
+  }
 
 export type BlockEntry = { kind: 'owner' | 'repo' | 'issue'; value: string }
 
@@ -102,9 +108,13 @@ const GRAPH_KEY = `CASE r.owner_type WHEN 'User' THEN r.owner_lc
   WHEN 'Organization' THEN r.owner_lc||'/'||r.name_lc END`
 
 /** The graphs worth keeping: those of listed, unblocked tasks. */
-const WANTED_GRAPHS = `SELECT DISTINCT ${GRAPH_KEY} AS key
+const WANTED_GRAPHS = `SELECT ${GRAPH_KEY} AS key
   FROM tasks t JOIN repos r ON r.id = t.repo_id
-  WHERE r.owner_type IS NOT NULL AND NOT ${BLOCKED}`
+  WHERE r.owner_type IS NOT NULL AND NOT ${BLOCKED}
+  UNION
+  SELECT lower(t.claim_by) AS key
+  FROM tasks t JOIN repos r ON r.id = t.repo_id
+  WHERE t.claim_by IS NOT NULL AND NOT ${BLOCKED}`
 
 /**
  * The only query the public page and the JSON use. Fail closed: anything doubtful is hidden. A
@@ -117,6 +127,7 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
     .prepare(
       `SELECT id, repo_id, number, title, labels_json, comment_count, issue_created_at,
               issue_updated_at, excerpt, size_estimate, owner, name, stars, primary_language, badge, graph_key,
+              claim_graph_key, claim_by, claim_kind, claim_at, claim_url, claim_more, claim_read_at,
               CASE WHEN by_label THEN 'label' ELSE 'badge' END AS listed_by,
               CASE WHEN by_label THEN marked_at END AS marked_at
        FROM (
@@ -126,7 +137,7 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
                            CASE WHEN v.by_label THEN v.issue_created_at END,
                            v.issue_created_at DESC, v.id) AS repo_rank
          FROM (
-           SELECT t.*, r.owner, r.name, r.stars, r.primary_language, g.key AS graph_key,
+           SELECT t.*, r.owner, r.name, r.stars, r.primary_language, g.key AS graph_key, g2.key AS claim_graph_key,
                   COALESCE(t.label_verified_at >= ?, 0) AS by_label,
                   COALESCE(t.badge_verified_at >= ?, 0)
                     AND r.readme_state = 'ok' AND r.badge IS NOT NULL AND r.is_fork = 0
@@ -136,6 +147,8 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
            FROM tasks t JOIN repos r ON r.id = t.repo_id
            LEFT JOIN graphs g ON g.key = ${GRAPH_KEY}
              AND g.levels IS NOT NULL AND g.fetched_at >= ?
+           LEFT JOIN graphs g2 ON g2.key = lower(t.claim_by)
+             AND g2.levels IS NOT NULL AND g2.fetched_at >= ?
            WHERE NOT ${BLOCKED}
          ) v
          WHERE v.by_label OR v.by_badge
@@ -150,9 +163,12 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
       readmeSince,
       readmeSince,
       graphSince,
+      graphSince,
     )
-    .all<VisibleTask>()
-  return results
+    .all<Omit<VisibleTask, 'claim'>>()
+  const tasks = results.map((task) => ({ ...task, claim: activeClaim(task, now) }))
+  // A task that someone has taken stays in the list but after the free ones (the sort is stable).
+  return [...tasks.filter((task) => !task.claim), ...tasks.filter((task) => task.claim)]
 }
 
 export async function listBlocklist(db: Db): Promise<BlockEntry[]> {
@@ -548,13 +564,77 @@ export async function visibleGraph(db: Db, key: string, since: string): Promise<
     name === undefined
       ? `r.owner_lc = ? AND r.owner_type = 'User'`
       : `r.owner_lc = ? AND r.name_lc = ? AND r.owner_type = 'Organization'`
+  // A user's graph is also wanted by a listed task that this user has taken.
+  const taker =
+    name === undefined
+      ? ` OR EXISTS (SELECT 1 FROM tasks t JOIN repos r ON r.id = t.repo_id
+                     WHERE lower(t.claim_by) = ? AND t.claim_by IS NOT NULL AND NOT ${BLOCKED})`
+      : ''
   const row = await db
     .prepare(
       `SELECT levels FROM graphs WHERE key = ? AND levels IS NOT NULL AND fetched_at >= ?
-         AND EXISTS (SELECT 1 FROM repos r CROSS JOIN tasks t ON t.repo_id = r.id
-                     WHERE ${repository} AND NOT ${BLOCKED})`,
+         AND (EXISTS (SELECT 1 FROM repos r CROSS JOIN tasks t ON t.repo_id = r.id
+                      WHERE ${repository} AND NOT ${BLOCKED})${taker})`,
     )
-    .bind(key, since, owner, ...(name === undefined ? [] : [name]))
+    .bind(key, since, owner, ...(name === undefined ? [owner] : [name]))
     .first<{ levels: string }>()
   return row?.levels ?? null
+}
+
+export type ClaimTarget = { id: number; owner: string; name: string; number: number }
+
+/**
+ * The listed tasks whose claim was looked at longest ago, never-looked-at first. Their turn is
+ * recorded before anything is fetched, so a run that fails cannot keep the head of the queue.
+ */
+export async function claimClaimTargets(
+  db: Db,
+  labelSince: string,
+  badgeSince: string,
+  now: string,
+  limit: number,
+): Promise<ClaimTarget[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT t.id AS id, r.owner AS owner, r.name AS name, t.number AS number
+       FROM tasks t JOIN repos r ON r.id = t.repo_id
+       WHERE (COALESCE(t.label_verified_at >= ?, 0) OR COALESCE(t.badge_verified_at >= ?, 0))
+         AND NOT ${BLOCKED}
+       ORDER BY t.claim_tried_at IS NOT NULL, t.claim_tried_at, t.id
+       LIMIT ?`,
+    )
+    .bind(labelSince, badgeSince, limit)
+    .all<ClaimTarget>()
+  if (results.length > 0) {
+    await db
+      .prepare('UPDATE tasks SET claim_tried_at = ? WHERE id IN (SELECT value FROM json_each(?))')
+      .bind(now, JSON.stringify(results.map((target) => target.id)))
+      .run()
+  }
+  return results
+}
+
+/** What an answer says about one task: a claim, or null for a free task. */
+export type ClaimUpdate = { id: number; claim: Claim | null }
+
+/** Store the answers. Only rows that still exist change: a removed task is not brought back. */
+export function saveClaims(db: Db, updates: ClaimUpdate[], now: string): DbStatement {
+  const rows = updates.map(({ id, claim }) => ({
+    id,
+    by: claim?.by ?? null,
+    kind: claim?.kind ?? null,
+    at: claim?.at ?? null,
+    url: claim?.url ?? null,
+    more: claim?.more ?? 0,
+  }))
+  return db
+    .prepare(
+      `UPDATE tasks SET claim_by = u.by, claim_kind = u.kind, claim_at = u.at, claim_url = u.url,
+         claim_more = u.more, claim_read_at = ?
+       FROM (SELECT value->>'id' AS id, value->>'by' AS by, value->>'kind' AS kind,
+                    value->>'at' AS at, value->>'url' AS url, value->>'more' AS more
+             FROM json_each(?)) AS u
+       WHERE tasks.id = u.id`,
+    )
+    .bind(now, JSON.stringify(rows))
 }

@@ -76,6 +76,10 @@ app.get('/api/tasks.json', async (c) => {
       listed_by: task.listed_by,
       marked_at: task.marked_at,
       created_at: task.issue_created_at,
+      // Only a claim that holds now; an expired one is null. The login is untrusted data.
+      claim: task.claim
+        ? { by: task.claim.by, kind: task.claim.kind, at: task.claim.at, url: task.claim.url }
+        : null,
       instruction: buildInstruction(task.owner, task.name, task.number, origin),
     })),
   })

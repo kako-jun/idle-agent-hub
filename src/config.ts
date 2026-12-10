@@ -41,3 +41,15 @@ export const README_PATHS = [
   '.github/README.md',
   'docs/README.md',
 ] as const
+
+/** The line that a taker's comment consists of (docs/design.md 6.9). Compared without case. */
+export const CLAIM_MARKER = 'idle-agent-hub: taking this'
+// A comment claim holds this long from its time; a pull request claim while it is open.
+export const CLAIM_VALID_MS = 7 * 24 * HOUR
+// Listed tasks asked about per run (one request), and the most that one answer may weigh.
+export const CLAIM_BATCH = 20
+export const CLAIM_RESPONSE_MAX_BYTES = 1048576
+export const CLAIM_COMMENTS = 10
+export const CLAIM_REFERENCES = 5
+// A claim that no answer has confirmed for this long is not shown (the task counts as free).
+export const CLAIM_MAX_AGE_MS = 24 * HOUR

@@ -385,6 +385,31 @@ ol {
   height: auto;
 }
 
+/* Someone has taken the task: a quiet line and a sentence, their own graph, the rest a little paler. */
+.claimed .task-mascot,
+.claimed .task-main > :not(.claim) {
+  opacity: 0.85;
+}
+
+.claim-line {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.claim-line a {
+  color: var(--link);
+}
+
+.claim-note {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.claim .activity {
+  margin-bottom: 0;
+}
+
 .task-main > .actions {
   margin-top: 16px;
   margin-bottom: 4px;

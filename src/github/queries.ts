@@ -1,4 +1,4 @@
-import { BADGE_ISSUE_PAGE, README_PATHS } from '../config.ts'
+import { BADGE_ISSUE_PAGE, CLAIM_COMMENTS, CLAIM_REFERENCES, README_PATHS } from '../config.ts'
 
 export const SEARCH_TASKS_QUERY = `query SearchTasks($q: String!, $first: Int!, $after: String) {
   rateLimit { cost remaining resetAt }
@@ -107,4 +107,34 @@ export function buildUserGraphQuery(count: number): string {
     .map((i) => `  r${i}: repositoryOwner(login: $o${i}) {\n    ${CALENDAR}\n  }`)
     .join('\n')
   return `query UserGraphs(${variables}) {\n  rateLimit { cost remaining resetAt }\n${owners}\n}`
+}
+
+const PERSON = '__typename ... on User { login }'
+
+/**
+ * Comments and pull request references of `count` listed issues (aliases r0..), for the claim
+ * check (docs/design.md 6.9). Owner, name and number are always variables. Only the newest few of
+ * each are asked for, and nothing else about the issue.
+ */
+export function buildClaimsQuery(count: number): string {
+  const indexes = Array.from({ length: count }, (_, index) => index)
+  const variables = indexes.map((i) => `$o${i}: String!, $n${i}: String!, $k${i}: Int!`).join(', ')
+  const issues = indexes
+    .map(
+      (i) => `  r${i}: repository(owner: $o${i}, name: $n${i}) {
+    issue(number: $k${i}) {
+      state
+      author { ${PERSON} }
+      comments(last: ${CLAIM_COMMENTS}) { nodes { createdAt body author { ${PERSON} } } }
+      timelineItems(last: ${CLAIM_REFERENCES}, itemTypes: [CROSS_REFERENCED_EVENT]) {
+        nodes { __typename
+          ... on CrossReferencedEvent { source { __typename
+            ... on PullRequest { number state createdAt author { ${PERSON} }
+                                 repository { name owner { login } } } } } }
+      }
+    }
+  }`,
+    )
+    .join('\n')
+  return `query Claims(${variables}) {\n  rateLimit { cost remaining resetAt }\n${issues}\n}`
 }

@@ -1,4 +1,5 @@
 import {
+  CLAIM_RESPONSE_MAX_BYTES,
   PAGE_SIZE,
   README_HTML_MAX_BYTES,
   README_MAX_BYTES,
@@ -10,6 +11,7 @@ import { iso, isOwner, isRepoName } from '../text.ts'
 import {
   BADGE_REPOS_QUERY,
   badgeSearchQuery,
+  buildClaimsQuery,
   buildOpenIssuesQuery,
   buildReadmeQuery,
   buildReadmeSizeQuery,
@@ -18,6 +20,8 @@ import {
 } from './queries.ts'
 import {
   SourceError,
+  type ClaimAnswer,
+  type ClaimRequest,
   type GitHubSource,
   type GraphSource,
   type UserGraphs,
@@ -142,6 +146,7 @@ export class GraphQLSource implements GitHubSource, GraphSource {
     query: string,
     variables: Record<string, unknown>,
     tolerate: (error: GraphQLError) => boolean = () => false,
+    maxBytes?: number,
   ): Promise<{ body: Body; headers: Headers }> {
     if (!this.#token) throw this.#error('GITHUB_TOKEN not set')
     // Called as a plain function: Workers reject fetch invoked with another `this`.
@@ -169,8 +174,16 @@ export class GraphQLSource implements GitHubSource, GraphSource {
       )
     }
     try {
-      body = (await response.json()) as Body
-    } catch {
+      if (maxBytes === undefined) {
+        body = (await response.json()) as Body
+      } else {
+        // Comments are third-party text of any length: an answer over the bound is not read.
+        const text = await readBounded(response, maxBytes)
+        if (text === null) throw this.#error('GitHub response is too large')
+        body = JSON.parse(text) as Body
+      }
+    } catch (error) {
+      if (error instanceof SourceError) throw error
       throw this.#error('GitHub response is not valid JSON')
     }
     const errors = Array.isArray(body?.errors) ? body.errors : []
@@ -432,5 +445,40 @@ export class GraphQLSource implements GitHubSource, GraphSource {
       if (!Array.isArray(issues?.nodes)) return { repoId, kind: 'error' }
       return { repoId, kind: 'found', repository, issues: issues.nodes }
     })
+  }
+
+  async claims(issues: ClaimRequest[]): Promise<ClaimAnswer> {
+    if (issues.length === 0) return { results: [], rateRemaining: Infinity, rateResetAt: '' }
+    const variables: Record<string, string | number> = {}
+    issues.forEach((issue, i) => {
+      variables[`o${i}`] = issue.owner
+      variables[`n${i}`] = issue.name
+      variables[`k${i}`] = issue.number
+    })
+    // An error under one alias concerns that issue only (it is then left out). A rate limit and
+    // a request that was too much concern everything.
+    const ofOneIssue = (error: GraphQLError) =>
+      !REQUEST_ERRORS.includes(error.type) &&
+      Array.isArray(error.path) &&
+      issues.some((_, i) => (error.path as unknown[])[0] === `r${i}`)
+    const { body } = await this.#post(
+      buildClaimsQuery(issues.length),
+      variables,
+      ofOneIssue,
+      CLAIM_RESPONSE_MAX_BYTES,
+    )
+    const rate = body.data?.rateLimit
+    if (typeof rate?.remaining !== 'number' || Number.isNaN(Date.parse(rate.resetAt))) {
+      throw this.#error('GitHub claims response has an unexpected shape')
+    }
+    const failed = new Set((body.errors ?? []).map((error) => (error.path as unknown[])[0]))
+    return {
+      results: issues.flatMap((issue, i) => {
+        const node = body.data?.[`r${i}`]?.issue
+        return failed.has(`r${i}`) || !node ? [] : [{ id: issue.id, issue: node }]
+      }),
+      rateRemaining: rate.remaining,
+      rateResetAt: iso(new Date(rate.resetAt)),
+    }
   }
 }

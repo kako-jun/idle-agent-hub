@@ -47,6 +47,18 @@ export function termsPage(): Html {
             repositories are never read. The reading is done every 10 minutes with one read-only
             token that belongs to the operator.
           </p>
+          <p>
+            When someone takes a listed issue, the list shows it: a comment on the issue that is
+            exactly the line <code>idle-agent-hub: taking this</code>, or an open pull request that
+            refers to the issue. For that, the site stores the public GitHub login of whoever wrote
+            the comment or opened the pull request (a third party's login, which is public anyway),
+            whether it was a comment or a pull request, its time and, for a pull request, its
+            address, and it reads that person's contribution calendar like the owner's. The text of
+            the comment is looked at for that one line and never stored. A comment holds for 7 days
+            and a pull request while it is open; the issue's author and bots do not count. It is
+            removed together with the issue, within about 10 minutes of a deleted comment or a
+            closed pull request, and at once when the issue is opted out or blocked.
+          </p>
         </section>
 
         <section>
@@ -109,6 +121,17 @@ export function termsPage(): Html {
               calendar （日ごとの活動量のレベルだけを保存。commit は読まない）です。本人が private
               の活動も表示する設定にしていれば、レベルにそれが数値だけで含まれえます。非公開リポジトリは読みません。アクセス解析と
               cookie はありません（Cloudflare の基本ログのみ）。
+            </li>
+            <li>
+              誰かが課題を取ると一覧に出します。課題に <code>idle-agent-hub: taking this</code>
+              だけの行を書いたコメント、またはその課題を参照する open な pull request
+              が目印です。そのため、コメントした人・pull request を開いた人の公開されている GitHub
+              のログイン名、種別、時刻、pull request のアドレスを保存し、その人の contribution
+              calendar
+              も持ち主と同じように読みます。コメント本文は保存しません。コメントは7日間、pull
+              request は open の間有効で、課題の作者と bot
+              は数えません。課題が消えると同時に消え、課題が opt-out
+              やブロックされると即座に消えます。
             </li>
             <li>
               このサイトは LLM
