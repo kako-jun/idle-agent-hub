@@ -536,3 +536,41 @@ test('the terms page defines no unused icon symbols', async () => {
   const html = await (await app.request('/terms')).text()
   assert.ok(!html.includes('id="icon-star"') && !html.includes('id="icon-comment"'))
 })
+
+test('/ shows How it works as three picture cards with closed prompt examples', async () => {
+  const { existsSync, readFileSync } = await import('node:fs')
+  const html = await (await app.request('/', {}, env())).text()
+  const section = html.match(/<ol class="flows">[\s\S]*?<\/ol>/)![0]
+  const cards = section.match(/<li class="flow">[\s\S]*?<\/li>/g)!
+  assert.equal(cards.length, 3)
+  for (const [i, name] of ['ask', 'take', 'merge'].entries()) {
+    const card = cards[i]!
+    assert.ok(card.includes(`>${i + 1} ${name.toUpperCase()}</h3>`))
+    const img = card.match(/<img[^>]*>/)![0]
+    assert.match(img, /\salt="[^"]+"/)
+    assert.match(img, /\swidth="320"/)
+    assert.match(img, /\sheight="320"/)
+    assert.match(img, /\sloading="lazy"/)
+    for (const width of [320, 640]) {
+      assert.ok(img.includes(`/flows/${name}-${width}.webp`))
+      assert.ok(existsSync(new URL(`../public/flows/${name}-${width}.webp`, import.meta.url)))
+    }
+    // Closed by default: no `open` attribute, and a plain summary.
+    assert.match(card, /<details>\s*<summary>Prompt example<\/summary>/)
+  }
+  assert.ok(!/<details[^>]*\sopen/.test(section))
+  assert.ok(cards[0]!.includes(`gh label create ${LABEL}`))
+  assert.ok(cards[2]!.includes('Do not merge'))
+  // The instruction every button copies lives in the TAKE card, once.
+  assert.equal(count(html, 'id="instruction-template"'), 1)
+  assert.ok(cards[1]!.includes('id="instruction-template"'))
+  assert.ok(!html.includes('The instruction every button copies'))
+  for (const img of html.match(/<img[^>]*>/g)!) {
+    assert.match(img, /\swidth="\d+"/)
+    assert.match(img, /\sheight="\d+"/)
+  }
+  // The site name stays over the crossing at every width: nothing makes it static.
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  assert.match(css, /\.hero-art h1 \{[^}]*position: absolute/)
+  assert.ok(!/\.hero-art h1 \{[^}]*position: static/.test(css))
+})

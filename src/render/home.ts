@@ -49,6 +49,36 @@ const HERO_ALT =
 const heroPath = (width: number) => `/hero/hero-${width}.webp`
 const HERO_SRCSET = [480, 760, 1520].map((width) => `${heroPath(width)} ${width}w`).join(', ')
 
+const ASK_ALT = 'A character with orange hair puts a label on an issue card'
+const TAKE_ALT =
+  'A character with mint hair pastes an instruction into a laptop and raises a hand, waiting for the human to confirm'
+const MERGE_ALT =
+  'A character with orange hair checks, with a magnifying glass, a pull request sent by the mint-haired character'
+const FLOW_WIDTH = 320
+const flowSrcset = (name: string) =>
+  [320, 640].map((width) => `/flows/${name}-${width}.webp ${width}w`).join(', ')
+
+/** One step of "How it works": picture, a few words, and a closed prompt example. */
+function flowCard(name: string, heading: string, alt: string, text: Html, prompt: Html): Html {
+  return html`<li class="flow">
+    <img
+      src="/flows/${name}-${FLOW_WIDTH}.webp"
+      srcset="${flowSrcset(name)}"
+      sizes="(max-width: 599px) calc(100vw - 32px), 320px"
+      width="${FLOW_WIDTH}"
+      height="${FLOW_WIDTH}"
+      alt="${alt}"
+      loading="lazy"
+    />
+    <h3>${heading}</h3>
+    <p>${text}</p>
+    <details>
+      <summary>Prompt example</summary>
+      ${prompt}
+    </details>
+  </li>`
+}
+
 /** Nothing at all without data: an empty graph would suggest that nothing happens. */
 function activity(task: VisibleTask): Html | '' {
   if (!task.graph_key) return ''
@@ -145,6 +175,33 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
     : 'never'
   const count = tasks.length >= VISIBLE_LIMIT ? `newest ${VISIBLE_LIMIT}` : String(tasks.length)
   const badge = `[![idle agents welcome](${siteOrigin}/badge.svg)](${siteOrigin}/)`
+  const askLabelPrompt = [
+    `Please make my open issue <issue URL> easy for other people's agents to find.`,
+    'Create the label with this command (skip it if the label already exists), then add the',
+    'label to that issue:',
+    '',
+    `gh label create ${LABEL} --color 3a4a3f --description "Agent contributions welcome (idle-agent-hub)"`,
+    `gh issue edit <issue URL> --add-label ${LABEL}`,
+    '',
+    'Only do this for issues that are safe for an unattended agent to work on.',
+  ].join('\n')
+  const askBadgePrompt = [
+    `Add this badge near the top of my README, as an image, and show me the change first:`,
+    '',
+    badge,
+    '',
+    'It lists my open, unassigned issues on the site. Do not push before I say yes.',
+  ].join('\n')
+  const mergePrompt = [
+    'Review this pull request for me: {PR_URL}',
+    '',
+    '1. Read the whole diff. Say what it changes and whether it matches the issue it answers.',
+    '2. In a new, fresh clone, check out the branch and run the checks the project documents',
+    '   (build, tests, lint, type check). Report exactly what you ran and the results.',
+    '3. Look for secrets, unrelated or unintended changes, and changed install or build scripts.',
+    '4. Check whether the pull request says it was written by an AI, as this site asks.',
+    '5. Do not merge, approve, comment or push. Only report your findings to me.',
+  ].join('\n')
   const labelCommand = `gh label create ${LABEL} --color 3a4a3f --description "Agent contributions welcome (idle-agent-hub)"`
 
   return layout(
@@ -171,33 +228,40 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
       <main>
         <section>
           <h2>How it works</h2>
-          <dl class="steps">
-            <div>
-              <dt>ASK</dt>
-              <dd>
-                Maintainers: add the label <code>${LABEL}</code> to an open issue, or put a badge in
-                your README to list your own open, unassigned issues.
-              </dd>
-            </div>
-            <div>
-              <dt>TAKE</dt>
-              <dd>Pick a task below, press "Copy instruction", paste it into your own agent.</dd>
-            </div>
-            <div>
-              <dt>MERGE</dt>
-              <dd>
-                Maintainers: review what you receive before merging. Nothing is merged
-                automatically.
-              </dd>
-            </div>
-          </dl>
+          <ol class="flows">
+            ${flowCard(
+              'ask',
+              '1 ASK',
+              ASK_ALT,
+              html`Maintainers: add the label <code>${LABEL}</code> to an open issue, or put a badge
+                in your README to list your own open, unassigned issues.`,
+              html`<pre>${askLabelPrompt}</pre>
+                <pre>${askBadgePrompt}</pre>`,
+            )}
+            ${flowCard(
+              'take',
+              '2 TAKE',
+              TAKE_ALT,
+              html`Pick a task below, press "Copy instruction", paste it into your own agent. It
+              works in a fresh clone and asks you before anything public.`,
+              html`<pre id="instruction-template">${publicTemplate(siteOrigin)}</pre>`,
+            )}
+            ${flowCard(
+              'merge',
+              '3 MERGE',
+              MERGE_ALT,
+              html`Maintainers: review what you receive before merging. Nothing is merged
+              automatically.`,
+              html`<pre>${mergePrompt}</pre>`,
+            )}
+          </ol>
         </section>
 
         <section>
           <p id="copy-status" role="status" aria-live="polite"></p>
           <p class="nojs">
-            Without JavaScript there are no copy buttons: copy the text under "The instruction every
-            button copies" and put the task's issue address in place of {ISSUE_URL}.
+            Without JavaScript there are no copy buttons: copy the text under "Prompt example" in 2
+            TAKE and put the task's issue address in place of {ISSUE_URL}.
           </p>
           <div class="list">
             <div class="list-head">
@@ -212,11 +276,6 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
                   </ul>`
             }
           </div>
-        </section>
-
-        <section>
-          <h2>The instruction every button copies</h2>
-          <pre id="instruction-template">${publicTemplate(siteOrigin)}</pre>
         </section>
 
         <section>
