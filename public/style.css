@@ -5,11 +5,41 @@
   --border: #30363d;
   --text: #e6edf3;
   --muted: #8b949e;
-  --link: #2f81f7;
+  --link: #4493f8;
   --primary: #238636;
   --button-text: #ffffff;
+  --hero-backing: rgb(13 17 23 / 88%);
+  /* The pictures are drawn for a dark page; in the light mode they sit on this as cards. */
+  --art-bg: #0d1117;
+  --art-text: #e6edf3;
   --radius: 6px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+/* The light colours are GitHub Primer's default light theme. `auto` follows the system in pure CSS,
+   so it works without JavaScript; theme.js only sets the attribute from the saved choice. */
+html[data-color-mode='light'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --panel: #f6f8fa;
+  --border: #d0d7de;
+  --text: #1f2328;
+  --muted: #59636e;
+  --link: #0969da;
+  --primary: #1f883d;
+}
+
+@media (prefers-color-scheme: light) {
+  html[data-color-mode='auto'] {
+    color-scheme: light;
+    --bg: #ffffff;
+    --panel: #f6f8fa;
+    --border: #d0d7de;
+    --text: #1f2328;
+    --muted: #59636e;
+    --link: #0969da;
+    --primary: #1f883d;
+  }
 }
 
 * {
@@ -98,6 +128,9 @@ footer {
 
 .hero-art {
   position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--art-bg);
   max-width: 720px;
   margin: 0 auto;
 }
@@ -115,8 +148,9 @@ footer {
   left: 50%;
   padding: 2px 8px;
   border-radius: var(--radius);
-  background: rgb(13 17 23 / 88%);
-  box-shadow: 0 0 18px 12px rgb(13 17 23 / 88%);
+  background: var(--hero-backing);
+  box-shadow: 0 0 18px 12px var(--hero-backing);
+  color: var(--art-text);
   font-size: clamp(12px, 3.6vw, 26px);
   white-space: nowrap;
   transform: translate(-50%, -50%);
@@ -240,6 +274,7 @@ footer {
 }
 
 .flow img {
+  border-radius: var(--radius);
   display: block;
   width: 100%;
   max-width: 320px;
@@ -442,6 +477,30 @@ ol {
   font-size: 12px;
 }
 
+.activity picture {
+  display: block;
+}
+
+/* The graph comes in both palettes; only the one for the mode in use is shown (and fetched). */
+.activity picture.graph-light,
+html[data-color-mode='light'] .activity picture.graph-dark {
+  display: none;
+}
+
+html[data-color-mode='light'] .activity picture.graph-light {
+  display: block;
+}
+
+@media (prefers-color-scheme: light) {
+  html[data-color-mode='auto'] .activity picture.graph-dark {
+    display: none;
+  }
+
+  html[data-color-mode='auto'] .activity picture.graph-light {
+    display: block;
+  }
+}
+
 .activity img {
   display: block;
   width: auto;
@@ -589,7 +648,8 @@ button.primary {
 /* Without this, `display` above would override the hidden attribute. */
 details[hidden],
 .nojs[hidden],
-button[hidden] {
+button[hidden],
+.theme-menu[hidden] {
   display: none;
 }
 
@@ -730,6 +790,65 @@ footer a:focus-visible {
 
 body:has(#copy-status:not(:empty)) {
   padding-bottom: 96px;
+}
+
+/* The appearance switch: a row of its own at the top right, empty (no height) while the button is hidden. */
+.theme-switch {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.theme-button {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+}
+
+.theme-sun,
+.theme-moon {
+  display: none;
+}
+
+.theme-button[data-shown='light'] .theme-sun,
+.theme-button[data-shown='dark'] .theme-moon {
+  display: block;
+}
+
+.theme-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  min-width: 200px;
+  margin-top: 4px;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.theme-menu button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+
+.theme-menu button:hover,
+.theme-menu button:focus-visible {
+  background: var(--panel);
+}
+
+.theme-check {
+  visibility: hidden;
+}
+
+.theme-menu [aria-checked='true'] .theme-check {
+  visibility: visible;
 }
 
 /* The label name must not break in the middle. */

@@ -106,7 +106,9 @@ test('/ prints the template once; each task carries only its address', async () 
   assert.equal(count(unescape(html), publicTemplate(ORIGIN)), 1)
   assert.equal(count(unescape(html), 'I want to contribute to this issue'), 1)
   const template = unescape(html.match(/<pre id="instruction-template">([\s\S]*?)<\/pre>/)![1]!)
-  const buttons = html.match(/<button[^>]*>/g)!
+  const buttons = html
+    .match(/<button[^>]*>/g)!
+    .filter((button) => !/role="menuitemradio"|id="theme-button"/.test(button))
   // Two tasks, plus the "Give this to your agent" Copy button.
   assert.equal(buttons.length, 3)
   for (const button of buttons) assert.match(button, /\shidden[\s>]/)
@@ -155,7 +157,8 @@ test('/ stays small and quick to render with 200 tasks', async () => {
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
   const html = String(await page)
-  assert.ok(Buffer.byteLength(html) < 640_000, `${Buffer.byteLength(html)} bytes`)
+  // Each graph is on the page in two palettes (#37), hence the room.
+  assert.ok(Buffer.byteLength(html) < 700_000, `${Buffer.byteLength(html)} bytes`)
 })
 
 test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
@@ -332,8 +335,8 @@ test('an unknown page path is a 404 page in the site style that links home', asy
     assert.match(body, /<link rel="stylesheet" href="\/style.css" \/>/, path)
     assert.match(body, /Page not found/, path)
     assert.match(body, /<a href="\/">/, path)
-    // app.js expects the task list and would fail here.
-    assert.ok(!body.includes('<script'), path)
+    // app.js expects the task list and would fail here; only theme.js is loaded.
+    assert.deepEqual(body.match(/<script[^>]*>/g), ['<script src="/theme.js">'], path)
   }
   const head = await app.request('/nope', { method: 'HEAD' }, env())
   assert.equal(head.status, 404)
@@ -467,7 +470,7 @@ test('/terms is a page in the site style, linked from the footer, with working l
   assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP)
   const body = await response.text()
   assert.match(body, /<link rel="stylesheet" href="\/style.css" \/>/)
-  assert.ok(!body.includes('<script'))
+  assert.deepEqual(body.match(/<script[^>]*>/g), ['<script src="/theme.js">'])
   for (const fact of [
     'idle-agent-hub: no',
     'no analytics, no cookies',
@@ -679,4 +682,91 @@ test('/ shows How it works as three picture cards with closed prompt examples', 
     cards[1]!.includes('<h3>2 TAKE</h3>') &&
       cards[1]!.includes('<summary>Prompt example</summary>'),
   )
+})
+
+test('the colour mode: both palettes, theme.js first in head, one switch on every page', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  assert.match(css, /html\[data-color-mode='light'\]\s*\{[^}]*--bg: #ffffff/)
+  assert.match(
+    css,
+    /prefers-color-scheme: light\)\s*\{\s*html\[data-color-mode='auto'\]\s*\{[^}]*--bg: #ffffff/,
+  )
+  assert.match(css, /:root\s*\{[^}]*--bg: #0d1117/)
+  assert.match(css, /\.theme-menu\[hidden\][^{]*\{[^}]*display:\s*none/)
+  const script = readFileSync(new URL('../public/theme.js', import.meta.url), 'utf8')
+  assert.ok(script.includes('localStorage') && script.includes('colorMode'))
+  for (const path of ['/', '/terms', '/nowhere']) {
+    const body = await (await app.request(path, {}, await withTasks())).text()
+    assert.match(body, /<html lang="en" data-color-mode="auto">/, path)
+    assert.match(body, /<meta name="color-scheme" content="dark light" \/>/, path)
+    const head = body.slice(0, body.indexOf('</head>'))
+    assert.match(head, /<script src="\/theme.js"><\/script>/, path)
+    assert.ok(
+      !/<script[^>]*(defer|async)/.test(
+        head.slice(head.indexOf('/theme.js') - 20, head.indexOf('/theme.js') + 40),
+      ),
+      path,
+    )
+    assert.equal(count(body, 'role="menuitemradio"'), 3, path)
+    for (const label of ['Sync with system', 'Light', 'Dark'])
+      assert.ok(body.includes(label), label)
+    assert.match(body, /<button[^>]*id="theme-button"[^>]*aria-haspopup="menu"[^>]*hidden/, path)
+    assert.match(body, /<div id="theme-menu"[^>]*hidden>/, path)
+    assert.ok(!/<style|\sstyle=|\son\w+="/.test(body), path)
+  }
+})
+
+test('the stylesheet shows only the graph of the colour mode in use', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  assert.match(css, /picture\.graph-light[^{]*\{[^}]*display:\s*none/)
+  assert.match(
+    css,
+    /data-color-mode='light'\]\s*\.activity picture\.graph-dark[^{]*\{[^}]*display:\s*none/,
+  )
+  assert.match(
+    css,
+    /data-color-mode='auto'\]\s*\.activity picture\.graph-dark[^{]*\{[^}]*display:\s*none/,
+  )
+})
+
+test('the three palette blocks agree, and theme.js copes with bad or unusable storage', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { runInNewContext } = await import('node:vm')
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
+  const names = (selector: string) => {
+    const at = css.indexOf(selector)
+    const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at))
+    return [...body.matchAll(/--([a-z-]+):\s*([^;]+);/g)].map((m) => `${m[1]}: ${m[2]}`)
+  }
+  const light = names("html[data-color-mode='light']")
+  const auto = names("html[data-color-mode='auto']")
+  assert.ok(light.length > 5)
+  assert.deepEqual(auto, light)
+  const root = new Set(names(':root').map((line) => line.split(':')[0]))
+  for (const line of light) assert.ok(root.has(line.split(':')[0]), line)
+
+  const script = readFileSync(new URL('../public/theme.js', import.meta.url), 'utf8')
+  const run = (storage: unknown) => {
+    const root = { dataset: {} as Record<string, string> }
+    const sandbox = {
+      document: { documentElement: root, addEventListener() {} },
+      localStorage: storage,
+    }
+    runInNewContext(script, sandbox)
+    return root.dataset.colorMode
+  }
+  const stored = (value: string | null) => ({ getItem: () => value })
+  assert.equal(run(stored('light')), 'light')
+  assert.equal(run(stored('dark')), 'dark')
+  assert.equal(run(stored('auto')), 'auto')
+  assert.equal(run(stored('sepia')), 'auto')
+  assert.equal(run(stored(null)), 'auto')
+  const throwing = {
+    getItem() {
+      throw new Error('denied')
+    },
+  }
+  assert.equal(run(throwing), 'auto')
 })

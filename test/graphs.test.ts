@@ -72,6 +72,25 @@ test('a user gets their own graph, an organisation the repository commits, label
   assert.ok(html.includes('Commits in Acme/tool'))
   assert.match(html, /<img src="\/graph\/alice\.svg" alt="[^"]+" loading="lazy" \/>/)
   assert.ok(html.includes('srcset="/graph/acme/tool.svg?weeks=26"'))
+  // Both palettes are on the page, each lazy; style.css shows the one that fits.
+  assert.match(html, /<img src="\/graph\/alice\.svg\?theme=light" alt="[^"]+" loading="lazy" \/>/)
+  assert.ok(html.includes('srcset="/graph/acme/tool.svg?theme=light&amp;weeks=26"'))
+  assert.equal(html.split('class="graph-light"').length, html.split('class="graph-dark"').length)
+})
+
+test('the graph has a light palette on ?theme=light and the dark one otherwise', async () => {
+  const db = await listed()
+  await runGraphCollector(db, new FakeGraphs(), NOW)
+  const dark = await (await request(db, '/graph/alice.svg')).text()
+  const light = await request(db, '/graph/alice.svg?theme=light')
+  assert.equal(light.status, 200)
+  assert.equal(light.headers.get('Content-Type'), 'image/svg+xml; charset=utf-8')
+  assert.equal(light.headers.get('Cache-Control'), 'public, max-age=3600')
+  const lightText = await light.text()
+  assert.ok(lightText.includes('#ebedf0') && !lightText.includes('#151b23'))
+  assert.ok(dark.includes('#151b23') && !dark.includes('#ebedf0'))
+  assert.equal(await (await request(db, '/graph/alice.svg?theme=other')).text(), dark)
+  assert.ok(graphSvg('0124', 53, 'light').includes('#116329'))
 })
 
 test('without data there is no graph and no label, and the tasks are there', async () => {
@@ -261,9 +280,22 @@ test('contribution calendar: GitHub levels become digits; other shapes are no da
   assert.deepEqual(answer.levels, { a: '014', b: null, c: null, d: null })
 })
 
-test('text colours of the palette reach 4.5:1', () => {
+test('text colours of every palette block reach 4.5:1', () => {
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
-  const colour = (name: string) => css.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))![1]!
+  const block = (selector: string) => {
+    const at = css.indexOf(selector)
+    assert.ok(at >= 0, selector)
+    const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at))
+    return Object.fromEntries(
+      [...body.matchAll(/--([a-z-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!]),
+    )
+  }
+  const root = block(':root')
+  const blocks = {
+    dark: root,
+    light: { ...root, ...block("html[data-color-mode='light']") },
+    'auto in a light system': { ...root, ...block("html[data-color-mode='auto']") },
+  }
   const luminance = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((at) => {
       const value = parseInt(hex.slice(at, at + 2), 16) / 255
@@ -278,10 +310,13 @@ test('text colours of the palette reach 4.5:1', () => {
       [fg, 'panel'],
     ]),
   ]
-  for (const [fg, bg] of pairs) {
-    const [high, low] = [luminance(colour(fg!)), luminance(colour(bg!))].sort((a, b) => b - a)
-    const ratio = (high! + 0.05) / (low! + 0.05)
-    assert.ok(ratio >= 4.5, `${fg} on ${bg}: ${ratio.toFixed(2)}`)
+  for (const [name, vars] of Object.entries(blocks)) {
+    for (const [fg, bg] of pairs) {
+      assert.match(vars[fg!]!, /^#[0-9a-f]{6}$/, `${name} ${fg}`)
+      const [high, low] = [luminance(vars[fg!]!), luminance(vars[bg!]!)].sort((a, b) => b - a)
+      const ratio = (high! + 0.05) / (low! + 0.05)
+      assert.ok(ratio >= 4.5, `${name}: ${fg} on ${bg}: ${ratio.toFixed(2)}`)
+    }
   }
 })
 

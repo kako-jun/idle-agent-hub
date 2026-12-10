@@ -79,6 +79,19 @@ function flowCard(name: string, heading: string, alt: string, text: Html, prompt
   </li>`
 }
 
+/** The graph in both palettes; style.css shows only the one that fits the colour mode. */
+function graphPictures(src: string, alt: string): Html {
+  const picture = (theme: 'dark' | 'light') => {
+    const full = theme === 'light' ? `${src}?theme=light` : src
+    const narrow = theme === 'light' ? `${src}?theme=light&weeks=26` : `${src}?weeks=26`
+    return html`<picture class="graph-${theme}">
+      <source media="(max-width: 599px)" srcset="${narrow}" />
+      <img src="${full}" alt="${alt}" loading="lazy" />
+    </picture>`
+  }
+  return html`${picture('dark')}${picture('light')}`
+}
+
 /**
  * The requester's track record, at its natural size in a small box. Nothing at all without data:
  * an empty graph would suggest that nothing happens.
@@ -91,10 +104,7 @@ function activity(task: VisibleTask): Html | '' {
   const alt = ofRepository ? `Commit graph of ${full}` : `Contribution graph of ${task.owner}`
   const src = `/graph/${task.graph_key}.svg`
   return html`<figure class="activity">
-    <picture>
-      <source media="(max-width: 599px)" srcset="${src}?weeks=26" />
-      <img src="${src}" alt="${alt}" loading="lazy" />
-    </picture>
+    ${graphPictures(src, alt)}
     <figcaption class="activity-label">${caption}</figcaption>
   </figure>`
 }
@@ -123,14 +133,7 @@ function claimBlock(task: VisibleTask, now: Date): Html {
   const more = claim.more > 0 ? html` · +${claim.more} more` : ''
   const graph = task.claim_graph_key
     ? html`<figure class="activity">
-        <picture>
-          <source media="(max-width: 599px)" srcset="/graph/${task.claim_graph_key}.svg?weeks=26" />
-          <img
-            src="/graph/${task.claim_graph_key}.svg"
-            alt="Contribution graph of ${claim.by}"
-            loading="lazy"
-          />
-        </picture>
+        ${graphPictures(`/graph/${task.claim_graph_key}.svg`, `Contribution graph of ${claim.by}`)}
         <figcaption class="activity-label">${claim.by}'s activity</figcaption>
       </figure>`
     : ''
