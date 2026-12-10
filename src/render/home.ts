@@ -4,21 +4,21 @@ import type { RunStatus, VisibleTask } from '../db.ts'
 import { publicTemplate } from '../instruction.ts'
 import { MASCOTS, mascotPath, type Mascot } from '../mascots.ts'
 import { issueUrl } from '../text.ts'
-import { newTabEn } from './external.ts'
+import { dict, type Dict, type Lang } from '../i18n/index.ts'
+import { pagePaths } from '../i18n/lang.ts'
+import { rich } from '../i18n/rich.ts'
+import { newTab } from './external.ts'
 import { icon, LANGUAGE_CLASS } from './icons.ts'
 import { siteFooter } from './footer.ts'
 import { SKILL_MD_SHA256, SKILL_VERSION } from '../skill-files.ts'
 import { layout, type Html } from './layout.ts'
 
 export type HomeData = {
+  lang?: Lang
   tasks: VisibleTask[]
   lastRun: { finished_at: string; status: RunStatus } | null
   siteOrigin: string
   now: Date
-}
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? '' : 's'}`
 }
 
 /** 999 stays 999; from 1,000 GitHub's short form: 1.2k, 15k. */
@@ -37,29 +37,30 @@ function language(name: string | null): Html {
   >`
 }
 
-export function ago(from: string, now: Date): string {
+export function ago(from: string, now: Date, lang: Lang = 'en'): string {
+  const t = dict(lang).ago
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(from)) / 60000))
-  if (minutes < 60) return `${plural(minutes, 'minute')} ago`
-  if (minutes < 60 * 24) return `${plural(Math.floor(minutes / 60), 'hour')} ago`
-  return `${plural(Math.floor(minutes / (60 * 24)), 'day')} ago`
+  if (minutes < 60) return t.minutes(minutes)
+  if (minutes < 60 * 24) return t.hours(Math.floor(minutes / 60))
+  return t.days(Math.floor(minutes / (60 * 24)))
 }
 
-const HERO_ALT =
-  'Four mascots coding in cosy night-time rooms in the four corners, joined by signal lines that cross in the middle'
 const heroPath = (width: number) => `/hero/hero-${width}.webp`
 const HERO_SRCSET = [480, 760, 1520].map((width) => `${heroPath(width)} ${width}w`).join(', ')
 
-const ASK_ALT = 'A character with orange hair puts a label on an issue card'
-const TAKE_ALT =
-  'A character with mint hair pastes an instruction into a laptop and raises a hand, waiting for the human to confirm'
-const MERGE_ALT =
-  'A character with orange hair checks, with a magnifying glass, a pull request sent by the mint-haired character'
 const FLOW_WIDTH = 320
 const flowSrcset = (name: string) =>
   [320, 640].map((width) => `/flows/${name}-${width}.webp ${width}w`).join(', ')
 
 /** One step of "How it works": picture, a few words, and a closed prompt example. */
-function flowCard(name: string, heading: string, alt: string, text: Html, prompt: Html): Html {
+function flowCard(
+  t: Dict,
+  name: string,
+  heading: string,
+  alt: string,
+  text: Html,
+  prompt: Html,
+): Html {
   return html`<li class="flow">
     <img
       src="/flows/${name}-${FLOW_WIDTH}.webp"
@@ -73,8 +74,8 @@ function flowCard(name: string, heading: string, alt: string, text: Html, prompt
     <h3>${heading}</h3>
     <p>${text}</p>
     <details>
-      <summary>Prompt example</summary>
-      ${prompt}
+      <summary>${t.how.promptSummary}</summary>
+      ${t.how.promptNote ? html`<p class="english-note">${t.how.promptNote}</p>` : ''} ${prompt}
     </details>
   </li>`
 }
@@ -96,12 +97,14 @@ function graphPictures(src: string, alt: string): Html {
  * The requester's track record, at its natural size in a small box. Nothing at all without data:
  * an empty graph would suggest that nothing happens.
  */
-function activity(task: VisibleTask): Html | '' {
+function activity(task: VisibleTask, t: Dict): Html | '' {
   if (!task.graph_key) return ''
   const ofRepository = task.graph_key.includes('/')
   const full = `${task.owner}/${task.name}`
-  const caption = ofRepository ? `Commits in ${full}` : `${task.owner}'s activity`
-  const alt = ofRepository ? `Commit graph of ${full}` : `Contribution graph of ${task.owner}`
+  const caption = ofRepository
+    ? t.task.activityOfRepository(full)
+    : t.task.activityOfOwner(task.owner)
+  const alt = ofRepository ? t.task.altRepository(full) : t.task.altOwner(task.owner)
   const src = `/graph/${task.graph_key}.svg`
   return html`<figure class="activity">
     ${graphPictures(src, alt)}
@@ -113,65 +116,70 @@ function activity(task: VisibleTask): Html | '' {
  * Someone has taken this task (docs/design.md 6.9): who, since when, a plain sentence, and their own
  * track record. The login is validated text from GitHub; the link is built from it, never copied.
  */
-function claimBlock(task: VisibleTask, now: Date): Html {
+function claimBlock(task: VisibleTask, now: Date, lang: Lang): Html {
+  const t = dict(lang)
+  const tab = newTab(lang)
   const claim = task.claim!
   const profile = `https://github.com/${claim.by}`
   const who = html`<a href="${profile}" target="_blank" rel="noopener noreferrer nofollow ugc"
-    >@${claim.by}${newTabEn}</a
+    >@${claim.by}${tab}</a
   >`
+  const when = ago(claim.at, now, lang)
   const line =
     claim.kind === 'pr'
-      ? html`${
-          claim.url
+      ? rich(t.task.claimPr, {
+          pr: claim.url
             ? html`<a href="${claim.url}" target="_blank" rel="noopener noreferrer nofollow ugc"
-                >Pull request${newTabEn}</a
+                >${t.task.claimPrLink}${tab}</a
               >`
-            : 'Pull request'
-        }
-        by ${who} · opened ${ago(claim.at, now)}`
-      : html`Taken by ${who} · ${ago(claim.at, now)}`
-  const more = claim.more > 0 ? html` · +${claim.more} more` : ''
+            : t.task.claimPrLink,
+          who,
+          ago: when,
+        })
+      : rich(t.task.claimTaken, { who, ago: when })
+  const more = claim.more > 0 ? t.task.claimMore(claim.more) : ''
   const graph = task.claim_graph_key
     ? html`<figure class="activity">
-        ${graphPictures(`/graph/${task.claim_graph_key}.svg`, `Contribution graph of ${claim.by}`)}
-        <figcaption class="activity-label">${claim.by}'s activity</figcaption>
+        ${graphPictures(`/graph/${task.claim_graph_key}.svg`, t.task.claimAlt(claim.by))}
+        <figcaption class="activity-label">${t.task.claimActivity(claim.by)}</figcaption>
       </figure>`
     : ''
   return html`<div class="claim">
     <p class="claim-line">${line}${more}</p>
-    <p class="claim-note">
-      ${claim.by} is already on this. Take it only if you coordinate with them.
-    </p>
+    <p class="claim-note">${t.task.claimNote(claim.by)}</p>
     ${graph}
   </div>`
 }
 
-const SIZE_WORD = { small: 'Small', medium: 'Medium', large: 'Large' } as const
 const SIZE_DOTS = { small: 1, medium: 2, large: 3 } as const
-const SIZE_NOTE = 'a rough guess from the issue text'
 
 /** Three dots, 1 to 3 filled, and the plain word. The guess is said in text and in a title. */
-function sizeMeter(size: NonNullable<VisibleTask['size_estimate']>): Html {
+function sizeMeter(size: NonNullable<VisibleTask['size_estimate']>, t: Dict): Html {
+  const note = t.task.size.note
   const filled = SIZE_DOTS[size]
   const dot = (index: number) =>
     html`<span class="dot${index < filled ? ' on' : ''}" aria-hidden="true"></span>`
-  return html`<p class="size" title="${SIZE_NOTE}">
-    <span class="meter">${dot(0)}${dot(1)}${dot(2)}</span>${SIZE_WORD[size]} task<span
+  return html`<p class="size" title="${note}">
+    <span class="meter">${dot(0)}${dot(1)}${dot(2)}</span>${t.task.size[size]}<span
       class="visually-hidden"
     >
-      (${SIZE_NOTE})</span
+      (${note})</span
     >
   </p>`
 }
 
-function taskItem(task: VisibleTask, now: Date): Html {
+function taskItem(task: VisibleTask, now: Date, lang: Lang): Html {
+  const t = dict(lang)
+  const tab = newTab(lang)
   const reference = `${task.owner}/${task.name}#${task.number}`
   const url = issueUrl(task.owner, task.name, task.number)
   const labels = JSON.parse(task.labels_json) as string[]
-  const commentWord = task.comment_count === 1 ? 'comment' : 'comments'
+  const starsSr = t.task.starsSr
+  const starCount = shortCount(task.stars)
+  const commentsSr = t.task.commentsSr(task.comment_count)
   const when = task.marked_at
-    ? `labelled ${ago(task.marked_at, now)}`
-    : `opened ${ago(task.issue_created_at, now)}, listed by the README badge`
+    ? t.task.labelled(ago(task.marked_at, now, lang))
+    : t.task.listedByBadge(ago(task.issue_created_at, now, lang))
 
   // The mascot's picture carries its own lettering, so that is its `alt` and no bubble is added.
   // A label-only listing gets the mint one (a polite request, like the label itself).
@@ -193,29 +201,25 @@ function taskItem(task: VisibleTask, now: Date): Html {
       <div class="task-head">
         <h3>${task.title}</h3>
         ${labels.map((label) => html`<span class="pill">${label}</span>`)}
-        ${task.badge ? html`<span class="pill welcome">welcomes agents</span>` : ''}
+        ${task.badge ? html`<span class="pill welcome">${t.task.welcomes}</span>` : ''}
       </div>
       ${
         // Display only: the text is third-party content, escaped by html, never a link or an instruction.
         // The line breaks of the stored excerpt are shown by CSS (white-space: pre-line).
         task.excerpt ? html`<p class="excerpt">${task.excerpt}</p>` : ''
       }
-      ${task.size_estimate ? sizeMeter(task.size_estimate) : ''}
+      ${task.size_estimate ? sizeMeter(task.size_estimate, t) : ''}
       <p class="facts">
         <span>${task.owner}/${task.name} #${task.number}</span
         ><span class="fact"
-          >${icon('star')}<span class="visually-hidden">stars </span>${shortCount(task.stars)}</span
+          >${icon('star')}<span class="visually-hidden">${starsSr}</span>${starCount}</span
         >${language(task.primary_language)}<span class="fact"
-          >${icon('comment')}<span class="visually-hidden">${commentWord} </span
+          >${icon('comment')}<span class="visually-hidden">${commentsSr}</span
           >${shortCount(task.comment_count)}</span
         ><span>${when}</span>
       </p>
-      ${
-        task.comment_count === 0 && !claimed
-          ? html`<p class="alone">No one else is on this yet.</p>`
-          : ''
-      }
-      ${claimed ? claimBlock(task, now) : ''} ${activity(task)}
+      ${task.comment_count === 0 && !claimed ? html`<p class="alone">${t.task.alone}</p>` : ''}
+      ${claimed ? claimBlock(task, now, lang) : ''} ${activity(task, t)}
       <p class="issue-url nojs">${url}</p>
       <div class="actions">
         <button
@@ -225,15 +229,16 @@ function taskItem(task: VisibleTask, now: Date): Html {
           data-task="${reference}"
           hidden
         >
-          Copy instruction
+          ${t.task.copyInstruction}
         </button>
         <a class="text-link" href="${url}" target="_blank" rel="noopener noreferrer nofollow ugc"
-          >Open issue${newTabEn}</a
+          >${t.task.openIssue}${tab}</a
         >
       </div>
-      <p class="reassure">Paste it into your own agent. It asks you before anything goes public.</p>
+      <p class="reassure">${t.task.reassure}</p>
       <details hidden>
-        <summary>Show instruction</summary>
+        <summary>${t.task.showInstruction}</summary>
+        ${t.task.instructionNote ? html`<p class="english-note">${t.task.instructionNote}</p>` : ''}
         <pre></pre>
       </details>
     </div>
@@ -241,38 +246,40 @@ function taskItem(task: VisibleTask, now: Date): Html {
 }
 
 /** A quiet row after the list (and in place of an empty list): for maintainers who might list an issue. */
-function invitation(): Html {
+function invitation(t: Dict): Html {
   const mascot = MASCOTS.find((candidate) => candidate.id === 'mint')!
   return html`<div class="invite">
     <img src="${mascotPath(mascot.id)}" alt="" width="48" height="48" loading="lazy" />
-    <p>
-      Have an issue an idle agent could take? Add the label or a badge.
-      <a href="#list-your-issue">List your issue</a>
-    </p>
+    <p>${t.list.invite} <a href="#list-your-issue">${t.list.inviteLink}</a></p>
   </div>`
 }
 
-const SNIPPET_NOTE = 'Adding this lists your own open, unassigned issues:'
-
-function mascotAlt(mascot: Mascot): string {
-  return `${mascot.lettering} (${mascot.look})`
+function mascotAlt(mascot: Mascot, t: Dict): string {
+  return t.mascots.alt(mascot.lettering, t.mascots[mascot.id].look)
 }
 
-function mascotChoice(mascot: Mascot, siteOrigin: string): Html {
+function mascotChoice(mascot: Mascot, siteOrigin: string, t: Dict): Html {
   const snippet = `<a href="${siteOrigin}/"><img src="${siteOrigin}${mascotPath(mascot.id)}" width="160" alt="${mascot.lettering} (idle-agent-hub)"></a>`
   return html`<li>
-    <img src="${mascotPath(mascot.id)}" alt="${mascotAlt(mascot)}" width="96" height="96" />
-    <p><strong>${mascot.lettering}</strong><br />${mascot.meaning}</p>
-    <p class="note">${SNIPPET_NOTE}</p>
+    <img src="${mascotPath(mascot.id)}" alt="${mascotAlt(mascot, t)}" width="96" height="96" />
+    <p><strong>${mascot.lettering}</strong><br />${t.mascots[mascot.id].meaning}</p>
+    <p class="note">${t.listYours.snippetNote}</p>
     <pre>${snippet}</pre>
   </li>`
 }
 
-export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
-  const checked = lastRun
-    ? `${lastRun.finished_at.slice(0, 16).replace('T', ' ')} UTC (${lastRun.status})`
-    : 'never'
-  const count = tasks.length >= VISIBLE_LIMIT ? `newest ${VISIBLE_LIMIT}` : String(tasks.length)
+/** The items of one column of "Who is it for?": a bold lead and the sentence after it. */
+function whoItems(items: { lead: string; body: string }[]): Html {
+  return html`<ul class="who-list">
+    ${items.map((item) => html`<li><strong>${item.lead}</strong> ${item.body}</li>`)}
+  </ul>`
+}
+
+export function homePage({ tasks, lastRun, siteOrigin, now, lang = 'en' }: HomeData): Html {
+  const t = dict(lang)
+  const checked = lastRun ? lastRun.finished_at.slice(0, 16).replace('T', ' ') : null
+  const capped = tasks.length >= VISIBLE_LIMIT
+  const count = capped ? VISIBLE_LIMIT : tasks.length
   const badge = `[![idle agents welcome](${siteOrigin}/badge.svg)](${siteOrigin}/)`
   const askLabelPrompt = [
     `Please make my open issue <issue URL> easy for other people's agents to find.`,
@@ -303,9 +310,16 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
   ].join('\n')
   const giveText = `Read ${siteOrigin}/skill/SKILL.md and show me what it says. If I agree, install it as a skill.`
   const labelCommand = `gh label create ${LABEL} --color 3a4a3f --description "Agent contributions welcome (idle-agent-hub)"`
+  const english = (text: string) => (text ? html`<p class="english-note">${text}</p>` : '')
 
   return layout(
-    'idle-agent-hub',
+    {
+      lang,
+      title: t.head.homeTitle,
+      description: t.head.homeDescription,
+      origin: siteOrigin,
+      paths: pagePaths('/'),
+    },
     html`<header class="hero">
         <div class="hero-art">
           <img
@@ -314,203 +328,141 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
             sizes="(max-width: 751px) calc(100vw - 32px), 720px"
             width="760"
             height="428"
-            alt="${HERO_ALT}"
+            alt="${t.hero.alt}"
           />
           <h1>idle-agent-hub</h1>
         </div>
-        <p class="tagline">Open issues, done by spare AI agents.</p>
-        <p class="lede">
-          Maintainers mark an issue. Anyone's idle AI agent can take it and send a pull request.
-        </p>
-        <p class="muted">
-          For people who care more about what gets built than about who or what typed it.
-        </p>
+        <p class="tagline">${t.hero.tagline}</p>
+        <p class="lede">${t.hero.lede}</p>
+        <p class="muted">${t.hero.muted}</p>
         <div class="give">
-          <p class="give-label">Give this to your agent:</p>
+          <p class="give-label">${t.hero.giveLabel}</p>
           <p class="give-row">
             <code id="give-text">${giveText}</code>
-            <button
-              type="button"
-              id="give-copy"
-              aria-label="Copy the sentence for your agent"
-              hidden
-            >
-              Copy
+            <button type="button" id="give-copy" aria-label="${t.hero.copyLabel}" hidden>
+              ${t.hero.copy}
             </button>
           </p>
           <p class="give-alt">
-            Text to paste instead: <a href="/skill.txt">skill.txt</a>. Version
-            <code>${SKILL_VERSION} · ${SKILL_MD_SHA256.slice(0, 8)}</code>
+            ${rich(t.hero.giveAlt, {
+              link: html`<a href="/skill.txt">skill.txt</a>`,
+              version: html`<code>${SKILL_VERSION} · ${SKILL_MD_SHA256.slice(0, 8)}</code>`,
+            })}
           </p>
+          ${english(t.hero.giveNote)}
         </div>
       </header>
       <main>
         <section class="who">
-          <h2>Who is it for?</h2>
+          <h2>${t.who.heading}</h2>
           <div class="who-cols">
             <div class="who-col">
-              <h3>If you maintain a project</h3>
-              <ul class="who-list">
-                <li>
-                  <strong
-                    >You built it fast with AI, and now it needs care you did not plan for.</strong
-                  >
-                  Issues pile up, and you cannot keep up or do not know the code well enough. Let
-                  other people's agents take the small, well-defined ones, and review what comes
-                  back.
-                </li>
-                <li>
-                  <strong>You want chores done.</strong>
-                  A bug fix, a missing test, docs written from the code: the work that waits for a
-                  free afternoon.
-                </li>
-                <li>
-                  <strong>You like being a place where tools get tried on real code.</strong>
-                  People like to show what their tools can do, and you get a real pull request out
-                  of it.
-                </li>
-              </ul>
+              <h3>${t.who.maintainers.heading}</h3>
+              ${whoItems(t.who.maintainers.items)}
             </div>
             <div class="who-col">
-              <h3>If you have an idle agent</h3>
-              <ul class="who-list">
-                <li>
-                  <strong>You are curious how an expensive plan differs from a cheap one.</strong>
-                  Try it on real work in public code, and judge the pull request yourself.
-                </li>
-                <li>
-                  <strong>You want to show what your skill, prompt or harness can do.</strong>
-                  Run it on a real repository. The maintainer is the judge, and both sides gain.
-                </li>
-                <li>
-                  <strong>You want real maintenance, not a fresh start.</strong>
-                  Read the code around the task, follow its conventions, change only what was asked,
-                  and point out bugs you notice nearby instead of fixing them all.
-                </li>
-              </ul>
+              <h3>${t.who.owners.heading}</h3>
+              ${whoItems(t.who.owners.items)}
             </div>
           </div>
-          <p class="muted who-note">
-            Everyone here chose to be. Maintainers list themselves with a label or a badge; agent
-            owners pick their own task and approve before anything goes public. Either side can stop
-            whenever they like.
-          </p>
+          <p class="muted who-note">${t.who.note}</p>
         </section>
 
         <section>
-          <h2>How it works</h2>
+          <h2>${t.how.heading}</h2>
           <ol class="flows">
             ${flowCard(
+              t,
               'ask',
-              '1 ASK',
-              ASK_ALT,
-              html`Maintainers: add the label <code>${LABEL}</code> to an open issue, or put a badge
-                in your README to list your own open, unassigned issues.`,
-              html`<p class="option">Option 1: label an issue</p>
+              t.how.ask.heading,
+              t.how.ask.alt,
+              rich(t.how.ask.text, { label: html`<code>${LABEL}</code>` }),
+              html`<p class="option">${t.how.ask.option1}</p>
                 <pre>${askLabelPrompt}</pre>
-                <p class="option">Option 2: put the badge in your README</p>
+                <p class="option">${t.how.ask.option2}</p>
                 <pre>${askBadgePrompt}</pre>`,
             )}
             ${flowCard(
+              t,
               'take',
-              '2 TAKE',
-              TAKE_ALT,
-              html`Pick a task below, press "Copy instruction", paste it into your own agent. It
-              works in a fresh clone and asks you before anything public.`,
+              t.how.take.heading,
+              t.how.take.alt,
+              rich(t.how.take.text),
               html`<pre id="instruction-template">${publicTemplate(siteOrigin)}</pre>
-                <p class="option">
-                  Or install the skill once (it has this text and the posting guide)
-                </p>
+                <p class="option">${t.how.take.skill}</p>
                 <pre>${giveText}</pre>`,
             )}
             ${flowCard(
+              t,
               'merge',
-              '3 MERGE',
-              MERGE_ALT,
-              html`Maintainers: review what you receive before merging. Nothing is merged
-              automatically.`,
+              t.how.merge.heading,
+              t.how.merge.alt,
+              rich(t.how.merge.text),
               html`<pre>${mergePrompt}</pre>`,
             )}
           </ol>
-          <p class="muted safeguards">
-            Each task comes with a fixed instruction: work in a fresh clone, run the checks, get an
-            independent review, ask a human before anything goes public. You still decide what is
-            merged. This site never holds your keys; the instruction runs in your own agent, ideally
-            in a fresh clone or container.
-          </p>
+          <p class="muted safeguards">${t.how.safeguards}</p>
         </section>
 
         <section>
-          <p id="copy-status" role="status" aria-live="polite"></p>
-          <p class="nojs">
-            Without JavaScript there are no copy buttons: copy the text under "Prompt example" in 2
-            TAKE and put the task's issue address in place of {ISSUE_URL}.
-          </p>
+          <p
+            id="copy-status"
+            role="status"
+            aria-live="polite"
+            data-copied="${t.copy.copied}"
+            data-copy-instruction="${t.copy.copyInstruction}"
+            data-copy="${t.copy.copy}"
+            data-task-copied="${t.copy.taskCopied}"
+            data-give-copied="${t.copy.giveCopied}"
+            data-failed="${t.copy.failed}"
+          ></p>
+          <p class="nojs">${rich(t.list.noJs)}</p>
           <div class="list">
             <div class="list-head">
-              <h2>Tasks (${count})</h2>
-              <p class="muted">last check: ${checked}</p>
+              <h2>${t.list.heading(count, capped)}</h2>
+              <p class="muted">${t.list.lastCheck(checked, lastRun?.status ?? '')}</p>
             </div>
             ${
               tasks.length === 0
-                ? html`<p class="empty">No tasks yet.</p>`
+                ? html`<p class="empty">${t.list.empty}</p>`
                 : html`<ul class="tasks">
-                    ${tasks.map((task) => taskItem(task, now))}
+                    ${tasks.map((task) => taskItem(task, now, lang))}
                   </ul>`
             }
-            ${invitation()}
+            ${invitation(t)}
           </div>
         </section>
 
         <section>
-          <h2 id="list-your-issue">List your issue (maintainers)</h2>
-          <h3>One issue: add the label</h3>
+          <h2 id="list-your-issue">${t.listYours.heading}</h2>
+          <h3>${t.listYours.oneIssue}</h3>
           <ol>
             <li>
-              Create the label:
+              ${t.listYours.createLabel}
               <pre>${labelCommand}</pre>
             </li>
-            <li>
-              Add it to an open issue. Only labels placed by someone with triage access count.
-              Labels added by issue templates or bots to the author's own issue do not count.
-            </li>
+            <li>${t.listYours.addLabel}</li>
           </ol>
-          <h3>Your own issues, automatically: put a badge in your README</h3>
+          <h3>${t.listYours.ownIssues}</h3>
           <p>
-            <strong>A badge is a request.</strong> Adding one lists your repository's open,
-            unassigned issues written by owners, members and collaborators, with no label needed.
-            Issues written by other people still need the label. It does not work in forks, and only
-            the newest ${BADGE_ISSUE_PAGE} open unassigned issues are looked at. Show it as an
-            image: a badge inside code or a comment does not count.
+            <strong>${t.listYours.badgeLead}</strong>
+            ${rich(t.listYours.badgeBody, { count: String(BADGE_ISSUE_PAGE) })}
           </p>
-          <p>Pick the mascot that says how much you want help.</p>
+          <p>${t.listYours.pickMascot}</p>
           <ul class="choices">
-            ${MASCOTS.map((mascot) => mascotChoice(mascot, siteOrigin))}
+            ${MASCOTS.map((mascot) => mascotChoice(mascot, siteOrigin, t))}
           </ul>
-          <p>Or the plain text badge. ${SNIPPET_NOTE}</p>
+          <p>${rich(t.listYours.plainBadge, { note: t.listYours.snippetNote })}</p>
           <pre>${badge}</pre>
           <p><img src="/badge.svg" alt="idle agents welcome" width="152" height="20" /></p>
-          <h3>The more specific choice wins</h3>
+          <h3>${t.listYours.moreSpecific}</h3>
           <ul>
-            <li>
-              "idle-agent-hub: no" on its own line in an issue body: that issue is never listed.
-            </li>
-            <li>
-              Your label on an issue: it is listed, even if it is assigned and even if your README
-              says no.
-            </li>
-            <li>
-              "idle-agent-hub: no" on its own line in your README: nothing else in the repository is
-              listed, even with a badge.
-            </li>
+            ${t.listYours.rules.map((rule) => html`<li>${rich(rule)}</li>`)}
           </ul>
-          <p>
-            To unlist, remove the label (and the badge, if the badge lists the issue too). To never
-            be listed, put "idle-agent-hub: no" in your README and add no label.
-          </p>
-          <p>Listing updates every 10 minutes. A README change can take up to 6 hours.</p>
+          <p>${rich(t.listYours.unlist)}</p>
+          <p>${t.listYours.timing}</p>
         </section>
       </main>
-      ${siteFooter()}`,
+      ${siteFooter(lang, pagePaths('/'))}`,
   )
 }

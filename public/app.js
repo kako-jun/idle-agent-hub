@@ -2,6 +2,8 @@
 // runs. The page carries the instruction once; each task's text is that template with its address.
 const status = document.getElementById('copy-status')
 const template = document.getElementById('instruction-template').textContent
+// The words shown by this script are in the page, in its language (data attributes of the status line).
+const words = status.dataset
 
 for (const element of document.querySelectorAll('.nojs')) element.hidden = true
 
@@ -21,11 +23,11 @@ for (const button of document.querySelectorAll('button[data-url]')) {
   button.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(instruction)
-      button.textContent = 'Copied'
-      status.textContent = `Instruction for ${button.dataset.task} copied.`
+      button.textContent = words.copied
+      status.textContent = words.taskCopied.replace('{{task}}', () => button.dataset.task)
       clearTimeout(button.resetTimer)
       button.resetTimer = setTimeout(() => {
-        button.textContent = 'Copy instruction'
+        button.textContent = words.copyInstruction
       }, 2000)
     } catch {
       fill()
@@ -35,8 +37,7 @@ for (const button of document.querySelectorAll('button[data-url]')) {
       const selection = window.getSelection()
       selection.removeAllRanges()
       selection.addRange(range)
-      status.textContent =
-        'Copy failed. The text is selected: press Ctrl+C, or long-press and choose Copy.'
+      status.textContent = words.failed
       pre.scrollIntoView({ block: 'nearest' })
     }
   })
@@ -50,11 +51,11 @@ if (giveButton) {
   giveButton.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(give.textContent)
-      giveButton.textContent = 'Copied'
-      status.textContent = 'The sentence for your agent is copied.'
+      giveButton.textContent = words.copied
+      status.textContent = words.giveCopied
       clearTimeout(giveButton.resetTimer)
       giveButton.resetTimer = setTimeout(() => {
-        giveButton.textContent = 'Copy'
+        giveButton.textContent = words.copy
       }, 2000)
     } catch {
       const range = document.createRange()
@@ -62,8 +63,7 @@ if (giveButton) {
       const selection = window.getSelection()
       selection.removeAllRanges()
       selection.addRange(range)
-      status.textContent =
-        'Copy failed. The text is selected: press Ctrl+C, or long-press and choose Copy.'
+      status.textContent = words.failed
     }
   })
 }

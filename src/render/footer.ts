@@ -1,5 +1,7 @@
 import { html, raw } from 'hono/html'
-import { newTabEn } from './external.ts'
+import { dict, type Lang } from '../i18n/index.ts'
+import { pagePaths } from '../i18n/lang.ts'
+import { newTab } from './external.ts'
 import type { Html } from './layout.ts'
 
 export const REPOSITORY = 'https://github.com/kako-jun/idle-agent-hub'
@@ -11,25 +13,37 @@ const MARK = raw(
 )
 
 /** The one footer of every page, laid out like GitHub's. The repository link doubles as the
- * source link. `current` marks the page's own link. */
-export function siteFooter(current?: 'terms'): Html {
+ * source link. `current` marks the page's own link. The language links are the way to switch
+ * without JavaScript: English goes through `?lang=en`, which saves the choice (a Japanese browser
+ * would otherwise be sent straight back); Japanese is the plain `/ja/` address. `paths` are this
+ * page's address in each language. */
+export function siteFooter(lang: Lang, paths: Record<Lang, string>, current?: 'terms'): Html {
+  const t = dict(lang).footer
+  const tab = newTab(lang)
+  const here = (code: Lang) => (code === lang ? html`aria-current="true"` : '')
   const termsLink =
     current === 'terms'
-      ? html`<a href="/terms" aria-current="page">Terms &amp; privacy</a>`
-      : html`<a href="/terms">Terms &amp; privacy</a>`
+      ? html`<a href="${termsPath(lang)}" aria-current="page">${t.terms}</a>`
+      : html`<a href="${termsPath(lang)}">${t.terms}</a>`
   return html`<footer>
     <div class="footer-row">
       <a class="footer-repo" href="${REPOSITORY}" target="_blank" rel="noopener noreferrer"
-        >${MARK}<span>kako-jun/idle-agent-hub</span>${newTabEn}</a
+        >${MARK}<span>kako-jun/idle-agent-hub</span>${tab}</a
       >
-      <nav class="footer-links" aria-label="Footer">
+      <nav class="footer-links" aria-label="${t.nav}">
         ${termsLink}
         <a href="${REPOSITORY}/issues" target="_blank" rel="noopener noreferrer"
-          >Removal requests${newTabEn}</a
+          >${t.removal}${tab}</a
         >
-        <a href="/api/tasks.json">JSON API</a>
+        <a href="/api/tasks.json">${t.api}</a>
       </nav>
     </div>
-    <p class="footer-note">MIT · Not affiliated with GitHub.</p>
+    <nav class="footer-lang" aria-label="${t.languages}">
+      <a lang="en" href="${paths.en}?lang=en" ${here('en')}>English</a>
+      <a lang="ja" href="${paths.ja}" ${here('ja')}>日本語</a>
+    </nav>
+    <p class="footer-note">${t.note}</p>
   </footer>`
 }
+
+const termsPath = (lang: Lang) => pagePaths('/terms')[lang]

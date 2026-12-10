@@ -519,7 +519,7 @@ test('the taker gets a graph through the same machinery, and it goes when the cl
   await runGraphCollector(db, source, new Date())
   assert.ok(source.users.flat().includes('alice'))
   const html = await (await request(db, '/')).text()
-  assert.ok(html.includes("Alice's activity"))
+  assert.ok(html.includes('Alice&#39;s activity'))
   assert.match(html, /src="\/graph\/alice\.svg"/)
   assert.equal((await request(db, '/graph/alice.svg')).status, 200)
   // The claim ends: the graph is no longer wanted and is deleted.

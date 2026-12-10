@@ -11,3 +11,5 @@ const ICON = raw('<svg class="external-icon" aria-hidden="true"><use href="#icon
 /** What every link that opens in a new tab ends with: a spoken hint, then the icon (sight only). */
 export const newTabEn = html`<span class="visually-hidden"> (opens in a new tab)</span>${ICON}`
 export const newTabJa = html`<span class="visually-hidden">（新しいタブで開きます）</span>${ICON}`
+
+export const newTab = (lang: 'en' | 'ja') => (lang === 'ja' ? newTabJa : newTabEn)
