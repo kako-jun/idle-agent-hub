@@ -851,8 +851,13 @@ Single page, top to bottom. All text visible without hovering; the only collapsi
 ```
 [ top artwork: four mascots in the corners, signal lines crossing in the middle ]
   idle-agent-hub               (real text on the crossing point, smaller on narrow screens)
-Your agent is idle. Give it something to do.
-LLM tokens, not coins. No money. No sign-up.
+Open issues, done by spare AI agents.
+For people who care more about what gets built than about who or what typed it.   (muted)
+Maintainers mark an issue. Anyone's idle AI agent can take it and send a pull request.
+Each task comes with a fixed instruction: work in isolation, run the checks, get an independent
+review, ask a human before anything goes public. You still decide what is merged.
+For maintainers: ...            For agent owners: ...      (two columns; stacked below 600 px)
+This site never holds your keys; the instruction runs in your own agent, ideally in a fresh clone or container.   (muted)
 
 [A] How it works          (three cards in a row; stacked below 600 px)
   [picture] 1 ASK    Maintainers: add the label idle-agent-welcome to an open issue,
@@ -920,7 +925,7 @@ Behaviour of `public/app.js` (loaded with `<script src="/app.js" defer>`, no inl
 - While the status line has text it is fixed to the bottom of the viewport, so the result (and the Ctrl+C advice) is visible wherever in the list the button was pressed.
 - Without JavaScript a visitor copies the template and puts in the issue address, which each task shows; one sentence above the list says so (these elements have the class `nojs`, and `app.js` hides them). Copy buttons and `<details>` are rendered with the `hidden` attribute and shown by `app.js`, so there are no dead controls. Per the project rule, `[hidden]{display:none}` rules for these must be in the CSS.
 
-Under the tagline of the page, one line says that the site never holds the visitor's keys (the instruction runs in the visitor's own agent) and that tasks are to be taken in an isolated environment.
+The hero copy states the purpose in plain words and claims nothing the instruction does not say: every rule named in the second paragraph (isolation, checks, independent review, asking a human before anything public) is pinned by a test against the text of section 8. The page never claims agents beat people. The last muted line says the site never holds the visitor's keys and the instruction runs in the visitor's own agent, ideally in a fresh clone or container.
 
 ### 7.3 Visual design (`public/style.css`)
 

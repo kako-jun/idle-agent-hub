@@ -102,3 +102,13 @@ test('rule 8: the review claim needs a human who looked at the diff and approved
   )
   assert.ok(!INSTRUCTION_TEMPLATE.includes('that I reviewed it before submitting'))
 })
+
+test('every promise in the top-page copy is in the instruction template', () => {
+  const promised = [
+    /Isolation\. Work in a fresh clone/,
+    /Run the checks\./,
+    /Independent review\./,
+    /Ask me before anything public\./,
+  ]
+  for (const pattern of promised) assert.match(INSTRUCTION_TEMPLATE, pattern)
+})
