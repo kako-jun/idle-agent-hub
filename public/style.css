@@ -161,7 +161,7 @@ footer {
   transform: translate(-50%, -50%);
 }
 
-.tagline {
+.hero .tagline {
   max-inline-size: min(100%, 24em);
   margin-inline: auto;
   color: var(--text);
@@ -170,7 +170,7 @@ footer {
 }
 
 @media (max-width: 599px) {
-  .tagline {
+  .hero .tagline {
     font-size: 19px;
   }
 }

@@ -268,7 +268,10 @@ test('centred text wraps evenly and the theme switch has room above the hero', a
   const { readFileSync } = await import('node:fs')
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
   assert.match(css, /\.hero > p\s*\{[^}]*text-wrap:\s*balance/)
-  assert.match(css, /\.tagline\s*\{[^}]*max-inline-size:\s*min\(100%, 24em\)/)
+  assert.match(
+    css,
+    /\.hero \.tagline\s*\{[^}]*max-inline-size:\s*min\(100%, 24em\)[^}]*margin-inline:\s*auto/,
+  )
   assert.match(css, /\.safeguards\s*\{[^}]*text-wrap:\s*pretty/)
   assert.match(css, /\.who-note\s*\{[^}]*text-wrap:\s*pretty/)
   assert.match(
