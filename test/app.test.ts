@@ -529,7 +529,7 @@ test('/terms is a page in the site style, linked from the footer, with working l
   for (const [, path] of body.matchAll(/href="(\/[^"]*)"/g)) {
     if (path === '/style.css') continue
     // the footer's "English" link saves the choice and sends on to the page
-    const expected = path.endsWith('?lang=en') ? 302 : 200
+    const expected = path.includes('?lang=') ? 302 : 200
     assert.equal((await app.request(path, {}, env())).status, expected, path)
   }
 
@@ -538,7 +538,9 @@ test('/terms is a page in the site style, linked from the footer, with working l
   assert.ok(!hasOptOut('idle-agent-hub: yes'))
   assert.ok(body.includes('contribution calendar'))
 
-  assert.equal((await app.request('/terms/', {}, env())).status, 404)
+  const slash = await app.request('/terms/', {}, env())
+  assert.equal(slash.status, 301)
+  assert.equal(slash.headers.get('Location'), '/terms')
   assert.equal((await app.request('/terms', { method: 'HEAD' }, env())).status, 200)
 
   const home = await (await app.request('/', {}, env())).text()

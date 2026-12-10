@@ -32,20 +32,30 @@ function shapeDifferences(a: unknown, b: unknown, path = ''): string[] {
     return left === right ? [] : [`${path}: placeholders {${left}} and {${right}}`]
   }
   if (typeof a === 'function' && typeof b === 'function') {
-    // Called with the same sample arguments, both give text (singular, plural, a name).
-    const samples: unknown[][] = [[0], [1], [2], ['name'], [3, true], [null, 'ok'], ['x', 'y']]
+    // Called with marker arguments: both give text, and the text uses every argument (a text that
+    // ignores one is a text that lost a piece of information). Not needing the argument is on purpose
+    // only where Japanese has no plural: the screen-reader word of the comment count.
+    const markers = ['M0x', 'M1x']
     const out: string[] = []
-    for (const args of samples) {
-      let x: unknown
-      let y: unknown
-      try {
-        x = (a as (...values: unknown[]) => unknown)(...args)
-        y = (b as (...values: unknown[]) => unknown)(...args)
-      } catch {
+    for (const [name, fn] of [
+      ['en', a],
+      ['ja', b],
+    ] as const) {
+      const text = (fn as (...values: unknown[]) => unknown)(...markers.slice(0, fn.length))
+      if (typeof text !== 'string') {
+        out.push(`${path} (${name}): does not give text`)
         continue
       }
-      if (typeof x !== 'string' || typeof y !== 'string') out.push(`${path}: does not give text`)
+      if (path.endsWith('.commentsSr')) continue
+      // (the second argument of the list heading only chooses between two texts)
+      const used = path.endsWith('.list.heading') ? 1 : fn.length
+      for (const marker of markers.slice(0, used)) {
+        if (!text.includes(marker))
+          out.push(`${path} (${name}): does not use its argument ${marker}`)
+      }
     }
+    if (a.length !== b.length && !path.endsWith('.commentsSr'))
+      out.push(`${path}: ${a.length} and ${b.length} arguments`)
     return out
   }
   if (Array.isArray(a) && Array.isArray(b)) {
@@ -128,6 +138,8 @@ test('Accept-Language: the highest q of ours wins, ja-JP counts, bad input is ig
   assert.equal(parseAcceptLanguage('en;q=0.4, ja;q=0.6'), ja)
   assert.equal(parseAcceptLanguage('fr, ja;q=0.5'), ja)
   assert.equal(parseAcceptLanguage('ja;q=0, en'), 'en')
+  assert.equal(parseAcceptLanguage('en;q=.4, ja;q=.6'), ja) // ".5" without the leading zero
+  assert.equal(parseAcceptLanguage('ja;q=.0, en'), 'en')
   assert.equal(parseAcceptLanguage('ja; q=0.8, en; q=0.8'), ja) // equal q: the earlier one
   assert.equal(parseAcceptLanguage('en, ja'), 'en')
   assert.equal(parseAcceptLanguage('*'), null)
@@ -251,7 +263,6 @@ test('the API, graphs, skill files and unknown paths are never redirected or tra
     '/badge.svg',
     '/style.css',
     '/nope',
-    '/terms/',
   ]) {
     const response = await get(path, headers)
     assert.ok(response.status !== 302, path)
@@ -439,7 +450,7 @@ test('every page has the language switch and two footer links; a page links to i
     )
     const footer = html.match(/<nav class="footer-lang"[\s\S]*?<\/nav>/)![0]
     assert.ok(footer.includes(`href="${en}?lang=en"`), path)
-    assert.ok(footer.includes(`href="${ja}"`), path)
+    assert.ok(footer.includes(`href="${en}?lang=ja"`), path)
     assert.ok(footer.includes('>English</a') && footer.includes('>日本語</a'), path)
   }
 })
@@ -542,4 +553,19 @@ test('lang.js saves the choice in the cookie and goes to the page of that langua
   assert.equal(auto.target, '/terms')
   // Choosing the language the page is already in only saves it.
   assert.equal(run('ja', '', '/ja/terms').target, '')
+})
+
+test('the one-slash variants of the language pages are redirected for good', async () => {
+  for (const [from, to] of [
+    ['/ja', '/ja/'],
+    ['/terms/', '/terms'],
+    ['/ja/terms/', '/ja/terms'],
+  ] as const) {
+    for (const headers of [{}, JA]) {
+      const response = await get(from, headers)
+      assert.equal(response.status, 301, from)
+      assert.equal(response.headers.get('Location'), to, from)
+    }
+  }
+  assert.equal((await get('/nope/')).status, 404)
 })

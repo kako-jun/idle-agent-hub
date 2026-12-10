@@ -27,7 +27,7 @@ export function parseAcceptLanguage(header: string | null | undefined): Lang | n
     const given = params.find((param) => /^q\s*=/i.test(param))
     if (given !== undefined) {
       const value = given.replace(/^q\s*=\s*/i, '')
-      if (!/^(0(\.\d{0,3})?|1(\.0{0,3})?)$/.test(value)) continue
+      if (!/^(0?\.\d{1,3}|0|0\.|1|1\.0{0,3})$/.test(value)) continue
       q = Number(value)
     }
     if (q <= 0) continue

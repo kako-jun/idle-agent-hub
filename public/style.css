@@ -900,12 +900,12 @@ body:has(#copy-status:not(:empty)) {
   background: var(--panel);
 }
 
-.theme-check {
+.menu-check {
   visibility: hidden;
 }
 
-.theme-menu [aria-checked='true'] .theme-check,
-.lang-menu [aria-checked='true'] .theme-check {
+.theme-menu [aria-checked='true'] .menu-check,
+.lang-menu [aria-checked='true'] .menu-check {
   visibility: visible;
 }
 

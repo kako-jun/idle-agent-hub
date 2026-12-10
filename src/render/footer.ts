@@ -40,7 +40,7 @@ export function siteFooter(lang: Lang, paths: Record<Lang, string>, current?: 't
     </div>
     <nav class="footer-lang" aria-label="${t.languages}">
       <a lang="en" href="${paths.en}?lang=en" ${here('en')}>English</a>
-      <a lang="ja" href="${paths.ja}" ${here('ja')}>日本語</a>
+      <a lang="ja" href="${paths.en}?lang=ja" ${here('ja')}>日本語</a>
     </nav>
     <p class="footer-note">${t.note}</p>
   </footer>`

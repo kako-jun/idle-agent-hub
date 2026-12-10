@@ -107,6 +107,11 @@ for (const lang of ['en', 'ja'] as const) {
   })
 }
 
+// The one-slash variants of the language pages go to the address that is served (`/ja` has no page of its
+// own; a trailing slash is not part of a page address).
+app.get('/ja', (c) => c.redirect('/ja/', 301))
+for (const path of ['/terms', '/ja/terms']) app.get(`${path}/`, (c) => c.redirect(path, 301))
+
 // The skill: two static files generated from the repository (scripts/build-skill.ts). No task,
 // title or database content is in them, and the site never rewrites them.
 function skillFile(path: string, type: string, text: string, sha256: string) {
