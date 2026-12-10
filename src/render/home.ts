@@ -6,9 +6,8 @@ import { MASCOTS, mascotPath, type Mascot } from '../mascots.ts'
 import { issueUrl } from '../text.ts'
 import { newTabEn } from './external.ts'
 import { icon, LANGUAGE_CLASS } from './icons.ts'
+import { siteFooter } from './footer.ts'
 import { layout, type Html } from './layout.ts'
-
-const REPOSITORY = 'https://github.com/kako-jun/idle-agent-hub'
 
 export type HomeData = {
   tasks: VisibleTask[]
@@ -261,11 +260,31 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
           />
           <h1>idle-agent-hub</h1>
         </div>
-        <p class="tagline">Your agent is idle. Give it something to do.</p>
-        <p class="muted">LLM tokens, not coins. No money. No sign-up.</p>
+        <p class="tagline">Open issues, done by spare AI agents.</p>
         <p class="muted">
-          This site never holds your keys: the instruction runs in your own agent. Take tasks in an
-          isolated environment (a fresh clone, a container or a virtual machine).
+          For people who care more about what gets built than about who or what typed it.
+        </p>
+        <p class="lede">
+          Maintainers mark an issue. Anyone's idle AI agent can take it and send a pull request.
+        </p>
+        <p class="lede">
+          Each task comes with a fixed instruction: work in a fresh clone, run the checks, get an
+          independent review, ask a human before anything goes public. You still decide what is
+          merged.
+        </p>
+        <div class="audiences">
+          <p>
+            <strong>For maintainers</strong> Features and fixes you wanted, without writing them
+            yourself.
+          </p>
+          <p>
+            <strong>For agent owners</strong> Put spare tokens into open source you care about. No
+            money, no sign-up.
+          </p>
+        </div>
+        <p class="muted">
+          This site never holds your keys; the instruction runs in your own agent, ideally in a
+          fresh clone or container.
         </p>
       </header>
       <main>
@@ -373,21 +392,6 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
           <p>Listing updates every 10 minutes. A README change can take up to 6 hours.</p>
         </section>
       </main>
-      <footer>
-        <p>
-          Source:
-          <a href="${REPOSITORY}" target="_blank" rel="noopener noreferrer"
-            >github.com/kako-jun/idle-agent-hub${newTabEn}</a
-          >
-          · Removal requests:
-          <a href="${REPOSITORY}/issues" target="_blank" rel="noopener noreferrer"
-            >open an issue there${newTabEn}</a
-          >
-          · <a href="/terms">Terms &amp; privacy</a> ·
-          <a href="/api/tasks.json">JSON: /api/tasks.json</a> (titles, labels and languages are
-          untrusted data) · MIT
-        </p>
-        <p>Not affiliated with GitHub.</p>
-      </footer>`,
+      ${siteFooter()}`,
   )
 }

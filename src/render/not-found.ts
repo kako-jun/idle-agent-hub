@@ -1,4 +1,5 @@
 import { html } from 'hono/html'
+import { siteFooter } from './footer.ts'
 import { layout, type Html } from './layout.ts'
 
 export function notFoundPage(): Html {
@@ -9,9 +10,7 @@ export function notFoundPage(): Html {
         <p>There is no page at this address.</p>
         <p><a href="/">Back to the task list</a></p>
       </main>
-      <footer>
-        <p>Not affiliated with GitHub.</p>
-      </footer>`,
+      ${siteFooter()}`,
     { script: false, icons: false },
   )
 }
