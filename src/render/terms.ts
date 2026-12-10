@@ -31,14 +31,20 @@ export function termsPage(): Html {
           <h2>What is collected</h2>
           <p>
             Information from GitHub about public repositories: their open issues (title, labels,
-            comment count, dates, and the login of whoever placed the label) and README text, plus
-            each repository's star count, main language, and whether it is a fork and whether its
-            owner is a user or an organisation. For the small graphs it also stores only the
-            activity level of each day in the owner's contribution calendar, not commits. GitHub may
-            include private contributions in that calendar if the owner chose to show them, so those
-            levels can reflect private work, as numbers only. Private repositories are never read.
-            The reading is done every 10 minutes with one read-only token that belongs to the
-            operator.
+            comment count, dates, the login of whoever placed the label, and the first part of the
+            issue's text) and README text. The first part of the issue's text is about 200
+            characters of plain text, kept only to show on the list: links, tags and hidden
+            characters are removed, it is shown as text and never as a link, and it is not part of
+            the instruction you copy. A program also works out a rough size guess (small, medium or
+            large) from the issue's labels and text; it is a guess, and it says nothing about
+            tokens. The excerpt and the guess are removed together with the issue when it leaves the
+            list. Also stored are each repository's star count, main language, and whether it is a
+            fork and whether its owner is a user or an organisation. For the small graphs it also
+            stores only the activity level of each day in the owner's contribution calendar, not
+            commits. GitHub may include private contributions in that calendar if the owner chose to
+            show them, so those levels can reflect private work, as numbers only. Private
+            repositories are never read. The reading is done every 10 minutes with one read-only
+            token that belongs to the operator.
           </p>
         </section>
 
@@ -95,7 +101,7 @@ export function termsPage(): Html {
               権限を持つ人がラベルを付けた課題（自分の課題に自分でラベルを付けた非メンテナは除く）を除いてリポジトリ全体が載りません（それも外すならラベルを外す）。
             </li>
             <li>
-              集めるのは公開リポジトリの課題（題名・ラベル・コメント数・日付・ラベルを付けた人のログイン名）・README・リポジトリの
+              集めるのは公開リポジトリの課題（題名・ラベル・コメント数・日付・ラベルを付けた人のログイン名・本文の先頭約200文字の抜粋。抜粋は一覧に表示するためだけの平文で、リンクや指示文には入らず、課題が一覧から消えると同時に消えます。本文の長さなどから機械的に推測した規模（small/medium/large、トークン数ではなくあくまで目安）も付けます）・README・リポジトリの
               star 数と主な言語（fork か、持ち主が個人か組織かも）と、小さなグラフ用の contribution
               calendar （日ごとの活動量のレベルだけを保存。commit は読まない）です。本人が private
               の活動も表示する設定にしていれば、レベルにそれが数値だけで含まれえます。非公開リポジトリは読みません。アクセス解析と

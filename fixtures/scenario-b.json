@@ -60,7 +60,8 @@
         "primaryLanguage": {
           "name": "TypeScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -119,7 +120,8 @@
         "primaryLanguage": {
           "name": "TypeScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -178,7 +180,8 @@
         "primaryLanguage": {
           "name": "TypeScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -255,7 +258,8 @@
         "primaryLanguage": {
           "name": "TypeScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -321,7 +325,8 @@
         "primaryLanguage": {
           "name": "TypeScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -380,7 +385,8 @@
         "primaryLanguage": {
           "name": "TypeScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -437,7 +443,8 @@
         "isDisabled": false,
         "stargazerCount": 1,
         "primaryLanguage": null
-      }
+      },
+      "bodyText": "Please leave this one to me."
     },
     {
       "__typename": "Issue",
@@ -496,7 +503,8 @@
         "primaryLanguage": {
           "name": "Python"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -555,7 +563,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -614,7 +623,8 @@
         "primaryLanguage": {
           "name": "Go"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -671,7 +681,8 @@
         "isDisabled": false,
         "stargazerCount": 0,
         "primaryLanguage": null
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -730,7 +741,8 @@
         "primaryLanguage": {
           "name": "TypeScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -789,7 +801,8 @@
         "primaryLanguage": {
           "name": "Ruby"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "PullRequest"
@@ -852,7 +865,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -911,7 +925,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -970,7 +985,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1029,7 +1045,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1088,7 +1105,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1147,7 +1165,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1206,7 +1225,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1265,7 +1285,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1324,7 +1345,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1383,7 +1405,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1442,7 +1465,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1501,7 +1525,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1560,7 +1585,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1619,7 +1645,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1678,7 +1705,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1737,7 +1765,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1796,7 +1825,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1855,7 +1885,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1914,7 +1945,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -1973,7 +2005,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2032,7 +2065,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2091,7 +2125,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2150,7 +2185,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2209,7 +2245,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2268,7 +2305,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2327,7 +2365,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2386,7 +2425,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2445,7 +2485,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2504,7 +2545,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2563,7 +2605,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2622,7 +2665,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2681,7 +2725,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2740,7 +2785,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2799,7 +2845,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2858,7 +2905,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2917,7 +2965,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -2976,7 +3025,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3035,7 +3085,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3094,7 +3145,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3153,7 +3205,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3212,7 +3265,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3271,7 +3325,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3330,7 +3385,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3389,7 +3445,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3448,7 +3505,8 @@
         "primaryLanguage": {
           "name": "JavaScript"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3507,7 +3565,8 @@
         "primaryLanguage": {
           "name": "Go"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3566,7 +3625,8 @@
         "primaryLanguage": {
           "name": "Go"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3625,7 +3685,8 @@
         "primaryLanguage": {
           "name": "Go"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3684,7 +3745,8 @@
         "primaryLanguage": {
           "name": "Go"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3743,7 +3805,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3802,7 +3865,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": ""
     },
     {
       "__typename": "Issue",
@@ -3861,7 +3925,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3920,7 +3985,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -3979,7 +4045,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -4038,7 +4105,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -4097,7 +4165,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -4156,7 +4225,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     },
     {
       "__typename": "Issue",
@@ -4215,7 +4285,8 @@
         "primaryLanguage": {
           "name": "Rust"
         }
-      }
+      },
+      "bodyText": "A synthetic issue used for local runs."
     }
   ],
   "readmes": {
@@ -4467,7 +4538,8 @@
                 "name": "idle-agent-welcome"
               }
             ]
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4497,7 +4569,8 @@
                 "name": "idle-agent-welcome"
               }
             ]
-          }
+          },
+          "bodyText": ""
         },
         {
           "__typename": "Issue",
@@ -4523,7 +4596,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": ""
         },
         {
           "__typename": "Issue",
@@ -4549,7 +4623,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4575,7 +4650,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4601,7 +4677,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4631,7 +4708,8 @@
                 "name": "idle-agent-welcome"
               }
             ]
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4657,7 +4735,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4683,7 +4762,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4709,7 +4789,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         }
       ]
     },
@@ -4760,7 +4841,8 @@
                 "name": "idle-agent-welcome"
               }
             ]
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4786,7 +4868,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         }
       ]
     },
@@ -4833,7 +4916,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4863,7 +4947,8 @@
                 "name": "idle-agent-welcome"
               }
             ]
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         }
       ]
     },
@@ -4914,7 +4999,8 @@
                 "name": "idle-agent-welcome"
               }
             ]
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -4940,7 +5026,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         }
       ]
     },
@@ -4991,7 +5078,8 @@
                 "name": "idle-agent-welcome"
               }
             ]
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5021,7 +5109,8 @@
                 "name": "idle-agent-welcome"
               }
             ]
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5051,7 +5140,8 @@
                 "name": "idle-agent-welcome"
               }
             ]
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5077,7 +5167,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5103,7 +5194,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5129,7 +5221,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5155,7 +5248,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5181,7 +5275,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5207,7 +5302,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5233,7 +5329,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5259,7 +5356,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5285,7 +5383,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5311,7 +5410,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5337,7 +5437,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5363,7 +5464,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5389,7 +5491,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5415,7 +5518,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5441,7 +5545,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5467,7 +5572,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5493,7 +5599,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5519,7 +5626,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5545,7 +5653,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5571,7 +5680,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5597,7 +5707,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5623,7 +5734,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5649,7 +5761,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5675,7 +5788,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         },
         {
           "__typename": "Issue",
@@ -5701,7 +5815,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         }
       ]
     },
@@ -5748,7 +5863,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         }
       ]
     },
@@ -5795,7 +5911,8 @@
           },
           "labels": {
             "nodes": []
-          }
+          },
+          "bodyText": "A synthetic issue used for local runs."
         }
       ]
     }

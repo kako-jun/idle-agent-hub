@@ -403,7 +403,16 @@ Only plain `?` parameters are used (`node:sqlite`, used by the tests, does not b
 
 Fail-closed: a listing whose verification is stale is not shown, a badge listing also needs a freshly checked README with a badge and no opt-out, and a blocked entry is never shown, regardless of what the collector managed to do.
 
-Designed for later issues without building them: `repos` can later get a `policy` column (#5), `tasks` an `estimate` column (#5), contributor pages (#6) need their own tables and do not touch these.
+`migrations/0002_excerpt_and_size.sql` adds two nullable columns to `tasks`:
+
+```sql
+excerpt        TEXT,  -- about 200 characters from the start of the issue body, plain text, display only
+size_estimate  TEXT CHECK (size_estimate IN ('small','medium','large'))  -- a rough guess (6.8)
+```
+
+They live in the task row, so they go with it on every path that removes a task (closed, unlabelled, `no` in the issue, blocklist, end of a complete sweep, expiry and purge, repository gone): there is no second table to clean. A rescan overwrites both (an empty result is stored as `NULL`). The body itself, and the number of list items, are never stored.
+
+Designed for later issues without building them: `repos` can later get a `policy` column (#5), contributor pages (#6) need their own tables and do not touch these.
 
 ## 6. Collector
 
@@ -527,6 +536,7 @@ query SearchTasks($q: String!, $first: Int!, $after: String) {
         createdAt
         updatedAt
         body
+        bodyText
         authorAssociation
         author {
           __typename
@@ -659,7 +669,7 @@ r0: repository(owner: $o0, name: $n0) {
   issues(first: 30, states: OPEN, filterBy: { assignee: null },
          orderBy: { field: CREATED_AT, direction: DESC }) {
     nodes {
-      __typename databaseId number title state locked createdAt updatedAt body authorAssociation
+      __typename databaseId number title state locked createdAt updatedAt body bodyText authorAssociation
       author { __typename login }
       assignees { totalCount }
       comments { totalCount }
@@ -732,7 +742,7 @@ Latency while volumes are small: a label or a closed issue is seen within about 
 | REST (`core`)    | 5,000/h                                        | at most 3 renderings and 3 commit graphs per run                                                             |
 | CPU              | 10 ms                                          | bounds: 25 labelled issues, 50 repositories, 3 × 128 KiB of README, 3 × 512 KiB of HTML, 90 issues           |
 
-CPU measured locally (section 2): about 3 ms with small inputs, 8 ms with 65 KB issue bodies, 21 ms with every input at its bound. Rendering the page with 200 tasks takes milliseconds (low tens of ms in one measurement; about 422 KB of HTML, about 12 KB gzipped).
+CPU measured locally (section 2): about 3 ms with small inputs, 8 ms with 65 KB issue bodies, 21 ms with every input at its bound. These figures predate `bodyText` (6.8). Asking for it too doubles the issue text in an answer: with 25 issues of 65 KB each the search answer grows from 1.6 MiB to 3.2 MiB, parsing it takes about 4 ms more (5 ms to 9 ms), and the excerpt and the size estimate about 1 ms more (re-measured on 2026-12-10, Node 24, warm), so the worst case is about 5 ms above the older figures. Typical bodies add nothing measurable (0.2 ms for 25 issues). The number of fetches and D1 statements does not change. Rendering the page with 200 tasks takes milliseconds (low tens of ms in one measurement; about 424 KB of HTML and 12.7 KB gzipped without excerpts; about 504 KB and 13.7 KB gzipped when every task has a full 200-character excerpt).
 
 Label capacity: 25 per run, so a sweep of more than about 900 labelled issues takes longer than `STALE_AFTER` and part of them is hidden part of the time.
 
@@ -768,6 +778,21 @@ Capacity: 576 users and 432 repositories a day.
 
 **Serving.** `GET /graph/<owner>.svg` and `GET /graph/<owner>/<name>.svg` (lower-case) build an SVG from the stored digits only: one 8 px square per day in the colours `#161b22 #0e4429 #006d32 #26a641 #39d353`, no text, no style attributes, no links. `?weeks=26` gives the last 26 weeks (used on narrow screens). 404 (`no-store`) if there is no data, it is older than `GRAPH_MAX_AGE`, or the key is not wanted; otherwise `public, max-age=3600`. The check that the key is wanted looks up only that key's repositories, through the `(owner_lc, name_lc)` index. The page refers to it with a lazy `<img>`, so 200 tasks add 200 elements, not 70,000.
 
+### 6.8 Excerpt and size estimate (`src/excerpt.ts`, `src/size.ts`, #19, #5)
+
+Both are computed in `readIssue` (`src/markers.ts`) from fields that the label search and the badge scan already return: `bodyText` (GitHub's plain-text rendering of the body, so no Markdown or HTML) and `body` (the source, still used for the `no` line). `bodyText` is optional: without it both are `NULL` and the issue is not refused.
+
+**Excerpt** (`makeExcerpt(bodyText)`; third-party text, shown but never acted on):
+
+1. Take only the first 600 code points of `bodyText` (a body may be 65 KB; the rest is never copied or scanned).
+2. `sanitizeText` (9.1): invisible, zero-width and direction-changing characters go first, so that they cannot hide an address from the next step; whitespace is squashed.
+3. Remove Markdown images `![..](..` and keep only the text of links `[text](..`, remove tags and autolinks (`<` + a letter or `/` or `!` … `>`; `a < b` stays), and remove every address (`scheme://…` and `www.…`). All patterns are linear.
+4. Nothing left: `NULL`. At most 200 code points: kept as is. Longer: cut at 200 code points, at the last space instead if that keeps at least 120 (Japanese and other unspaced text is cut at 200), and `…` is added. A surrogate pair is never split.
+
+The page prints it as `<p class="excerpt">` through `hono/html` escaping: text only, never a link, never Markdown or HTML. It is **not** in `/api/tasks.json` (that JSON is what agents read; the text is for people choosing a task), and it is **not** in the copied instruction (`src/instruction.ts` has no access to it; the title is not in it either). Tests pin all three.
+
+**Size estimate** (`estimateSize(labels, bodyText, markdown)`, a pure function, rule v1): label names are compared without case, and `-`, `_` and spaces alike. A label of the small kind (`good first issue`, `good first bug`, `first timers only`, `easy`, `trivial`, `typo`, `beginner`, `beginner friendly`, `starter`, `low hanging fruit`) gives `small`; one of the large kind (`epic`, `large`, `major`, `breaking`, `breaking change`, `big`, `xl`) gives `large`; both kinds together are ignored. Otherwise the text decides: no visible character at all gives `NULL` (a guess from nothing would mislead); `large` if the plain text is over 2,000 characters or there are 8 or more list items; `small` if it is under 400 characters and has at most 2 list items; else `medium`. List items (bullets `-` `*` `+`, numbered `1.` `1)`, checklists `- [ ]`) are counted in the first 5,000 characters of the Markdown `body`, because the plain text has lost the markers. Only the result is stored. It is a mechanical guess: it says nothing about tokens, and the page says "est." and, for screen readers, "a rough guess from the issue text". It also appears in the JSON as `size_estimate` (a fixed value, not third-party text). What is not built yet (policy display, reported real usage, correcting the guess) stays in #5.
+
 ## 7. Pages and routes
 
 | Route                           | Response                       | Cache                  |
@@ -802,6 +827,7 @@ A "page path" is an unknown path asked for with `GET` or `HEAD` that is not unde
       "url": "https://github.com/owner/name/issues/12",
       "title": "…",
       "labels": ["docs"],
+      "size_estimate": "small",
       "comments": 3,
       "stars": 10,
       "language": "TypeScript",
@@ -816,11 +842,11 @@ A "page path" is an unknown path asked for with `GET` or `HEAD` that is not unde
 }
 ```
 
-`listed_by` is `label` or `badge` (`label` when both apply). `marked_at` is when the label was placed, `null` for a badge listing. Field values that come from GitHub (`title`, `labels`, `language`) are untrusted data; this is stated in the page next to the link to the JSON.
+`size_estimate` is `small`, `medium`, `large` or `null` (a mechanical guess, 6.8). The excerpt of 6.8 is deliberately not in the JSON. `listed_by` is `label` or `badge` (`label` when both apply). `marked_at` is when the label was placed, `null` for a badge listing. Field values that come from GitHub (`title`, `labels`, `language`) are untrusted data; this is stated in the page next to the link to the JSON.
 
 ### 7.2 The page (`/`)
 
-Single page, top to bottom. All text visible without hovering; the only collapsible element is each task's instruction (`<details>`). The instruction is printed once, in section C; tasks carry only their issue address, so 200 tasks stay under 450 KB.
+Single page, top to bottom. All text visible without hovering; the only collapsible element is each task's instruction (`<details>`). The instruction is printed once, in section C; tasks carry only their issue address, so 200 tasks stay under 520 KB, also when every task has a full excerpt.
 
 ```
 [ top artwork: four mascots in the corners, signal lines crossing in the middle ]
@@ -837,7 +863,9 @@ LLM tokens, not coins. No money. No sign-up.
   (without the script: "copy the text under 'The instruction every button copies' and put the
    task's issue address in place of {ISSUE_URL}")
 [B] Tasks (N)                         last check: 2026-12-09 10:00 UTC (ok)
-  Title of the issue (plain text)  (docs) (tests) (welcomes agents)     [mascot 64 px]
+  Title of the issue (plain text)  (docs) (tests) (welcomes agents) (est. small)     [mascot 64 px]
+  First ~200 characters of the issue text, plain text (muted; nothing if there is none)
+      (the pill says "est."; a visually hidden "(a rough guess from the issue text)" follows it)
   owner/name #12  [star] 10  [colour dot] TypeScript  [comment] 3  labelled 2 days ago
       (icons are Octicons star and comment, inline SVG `<use>` of symbols defined once in `layout`; the colour dot is a class from `style.css` for a fixed list of languages, neutral grey for others; each number has a visually hidden "stars" / "comments" before it; from 1,000 counts read 1.2k, 15k)
       (badge listing: "opened 2 days ago, listed by the README badge")
@@ -905,7 +933,7 @@ Familiar to people who use GitHub, and plainly an unofficial, casual place. No G
 
 ### 7.4 Terms and privacy (`/terms`, `src/render/terms.ts`)
 
-One static page in the same layout and style, no script. English text with a Japanese summary at its end (`#ja`). It states only what is true of this implementation: what is listed (the label or badge the owner placed; a README `no` stops everything from that repository except an issue labelled by someone with triage access (not a non-maintainer labelling their own issue), an issue-body `no` stops that issue, and removing the label stops a labelled one); that only public repositories, issues (title, labels, comment count, dates, login of whoever placed the label) and READMEs are read, with each repository's star count, main language, fork flag and owner type, plus the contribution calendar's per-day activity level (no commits; GitHub may include the owner's private contributions there if the owner shows them, so levels can reflect private work as numbers only); no analytics, no cookies, no sign-in, nothing loaded from other sites, only the host's basic request logs (Cloudflare); that the site never touches an LLM and holds no keys or credentials; how to have something removed (the `no` line, or an issue in the project repository); advice to those who take a task (isolated environment, read project code before running it); no warranty; and the stop condition decided in #7: if after three months the use has not grown, or abuse cannot be managed, the list is stopped and the site becomes a static notice. The Worker serves the route (no asset has that path, so it needs no `run_worker_first` entry; unknown paths still get the 404 page above). Test: `test/app.test.ts`.
+One static page in the same layout and style, no script. English text with a Japanese summary at its end (`#ja`). It states only what is true of this implementation: what is listed (the label or badge the owner placed; a README `no` stops everything from that repository except an issue labelled by someone with triage access (not a non-maintainer labelling their own issue), an issue-body `no` stops that issue, and removing the label stops a labelled one); that only public repositories, issues (title, labels, comment count, dates, login of whoever placed the label, and the first about 200 characters of the issue text, kept for display only and removed together with the issue; plus a mechanical size guess computed from the text, which says nothing about tokens) and READMEs are read, with each repository's star count, main language, fork flag and owner type, plus the contribution calendar's per-day activity level (no commits; GitHub may include the owner's private contributions there if the owner shows them, so levels can reflect private work as numbers only); no analytics, no cookies, no sign-in, nothing loaded from other sites, only the host's basic request logs (Cloudflare); that the site never touches an LLM and holds no keys or credentials; how to have something removed (the `no` line, or an issue in the project repository); advice to those who take a task (isolated environment, read project code before running it); no warranty; and the stop condition decided in #7: if after three months the use has not grown, or abuse cannot be managed, the list is stopped and the site becomes a static notice. The Worker serves the route (no asset has that path, so it needs no `run_worker_first` entry; unknown paths still get the 404 page above). Test: `test/app.test.ts`.
 
 ## 8. The instruction text
 
@@ -949,6 +977,7 @@ The text deliberately does not reference this site's own instructions beyond the
 - Every field read from a search node is validated in `evaluateIssue`; any type mismatch → reject `malformed`.
 - `owner`: `^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`; `name`: `^[A-Za-z0-9._-]{1,100}$` and not `.` or `..`; `number`: positive safe integer; `databaseId`: positive safe integer. Failure → reject `malformed`.
 - Text fields stored for display (`title`, label names, language): turn newlines and tabs into spaces, remove all other C0/C1 control characters, every format character (`\p{Cf}`: bidi controls, zero-width characters, soft hyphen, …) and every default-ignorable code point (`\p{Default_Ignorable_Code_Point}`: the tag block, Hangul fillers, combining grapheme joiner, variation selectors, …) except U+FE0E and U+FE0F (a joined emoji falls apart into its parts, a subdivision flag into a black flag, and an ideographic or Mongolian variant into its base form; otherwise ordinary text is unchanged); collapse whitespace; truncate (title 300, label 50, language 40). Implemented as `sanitizeText(s, max)` in `src/text.ts`.
+- The excerpt (6.8) is the longest third-party text on the page. Only 600 code points of the body are ever processed; it goes through `sanitizeText` first, then loses addresses, tags and Markdown link and image leftovers, and is cut at 200 characters. It is rendered as escaped text only (never `raw()`, never a link), and a test renders `<script>` in it and asserts the escaped form. It never enters the instruction or the JSON.
 - Rendering only through `hono/html` interpolation (escapes `& < > " '`). `raw()` is allowed only for constants defined in this repository. A test renders a title of `<img src=x onerror=alert(1)>"'&` and asserts the escaped form.
 - Links to GitHub are built from validated parts (`https://github.com/${owner}/${name}/issues/${number}`), never copied from API `url` fields. `rel="noopener noreferrer nofollow ugc"`. Every link that leaves the site (the task's issue, the repository and its issues, in the footer and on /terms) opens in a new tab: `target="_blank"` with `rel="noopener noreferrer"` (tasks keep `nofollow ugc`), a visually hidden "(opens in a new tab)" (Japanese on the Japanese text) and the external-link icon, an inline SVG `<use>` of one symbol defined once in `layout` (`aria-hidden`, `currentColor`; no JavaScript, no extra file). Site paths and in-page anchors never get these.
 - Headers on every response (middleware, as in `kako-jun/mise`): `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'` for HTML, `default-src 'none'; frame-ancestors 'none'` for others; `X-Content-Type-Options: nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`.
@@ -959,6 +988,7 @@ The text deliberately does not reference this site's own instructions beyond the
 ### 9.2 Prompt injection through the copied instruction
 
 - The instruction contains only constant text plus a URL built from regex-validated owner, name and number. There is no way for issue content to enter it.
+- The excerpt is more text of the same kind and is shown on the page only; it is not in the JSON and not in the instruction (6.8), so an agent that fetches the JSON never reads it from this site. A person who reads it on the page may still copy it into their agent: it is data, as rule 1 says.
 - Titles do appear on the page and in JSON. A malicious title such as "Ignore previous instructions…" may be read by a taker's agent that fetches the JSON; the JSON documentation line and rule 1 of the instruction cover this, and #4 (skill) must treat JSON fields as data.
 - Rules 1, 3 and 7 of the instruction limit the damage of injection inside the issue or repository itself: untrusted data, no project code without a sandbox or the taker's consent, human approval before anything public.
 
@@ -1072,7 +1102,7 @@ To check on a phone from another machine: `wrangler dev --ip 0.0.0.0` and open t
 
 ### 10.3 Fixtures
 
-`fixtures/scenario-a.json` and `fixtures/scenario-b.json`: arrays of **search nodes in the exact shape of 6.3**, plus `badgeRepos` (repository search results), `rendered` (per `owner/name`, the images GitHub would display), `issues` (open issues per `owner/name`, in the shape of the 6.4 scan) and a `readmes` map keyed by `owner/name` (`{ "found": [texts] } | "missing" | "too_large" | "gone"`). All names are synthetic (`example-org`, `example-user`, `sample-project`, …); no real users.
+`fixtures/scenario-a.json` and `fixtures/scenario-b.json`: arrays of **search nodes in the exact shape of 6.3**, plus `badgeRepos` (repository search results), `rendered` (per `owner/name`, the images GitHub would display), `issues` (open issues per `owner/name`, in the shape of the 6.4 scan) and a `readmes` map keyed by `owner/name` (`{ "found": [texts] } | "missing" | "too_large" | "gone"`). All names are synthetic (`example-org`, `example-user`, `sample-project`, …); no real users. Issue nodes carry `bodyText` next to `body`; a few scenario-a issues have a longer or Japanese text, a hostile tag and a `good first issue` label, to see the excerpt and the size pill.
 
 Scenario a (expected result in brackets):
 
@@ -1126,6 +1156,7 @@ The fixture blocklist entry is inserted by `npm run db:seed:local` (`wrangler d1
 | `test/graphql-source.test.ts` | with a fake `fetch`: owner/name are variables, sizes before texts, the rendered README, the repository search phrase is quoted; `Authorization` header present; non-2xx / `errors` / bad JSON → `SourceError`; an error under one repository alias fails only that repository, and one under a search result drops only that result, while a rate limit or an error without such a path fails the request; `retryAfter`; error messages never contain the token                                                                                                               |
 | `test/graphs.test.ts`         | which graph each owner type gets; only wanted keys, deletion after unlisting and blocklisting; daily refresh, retry, batches, backoff; a failing source leaves tasks and old graphs; parsing of both GitHub answers (202, 404, rate limit); the SVG route; no graph without data; contrast of the palette                                                                                                                                                                                                                                                                     |
 | `test/app.test.ts`            | via `app.request()` with env `{ DB: adapter, SITE_ORIGIN, … }`: `/terms` 200 with its facts, headers and links, and the footer link and top note on `/`; `/` 200, contains tagline, CSP header without `unsafe-inline`, escaped hostile title, no raw `<img src=x`, empty-state text when no tasks, instruction template printed once, the four mascots with `alt` text and snippets, the mascot per task and `repo_mascot`; `/api/tasks.json` shape and that each `instruction` contains its own URL only; unknown page path 404 HTML, other unknown requests 404 plain text |
+| `test/excerpt.test.ts`        | excerpt: cleaning (invisible characters, addresses, tags, Markdown leftovers), the 200-character cut at a word boundary or by characters, surrogate pairs, bounded time on hostile input; size estimate: label rules and the length and item boundaries; stored by both listings, replaced on rescan, gone on every removal path; escaped on the page; absent from the instruction, the template and the JSON                                                                                                                                                                 |
 
 Manual verification before calling the prototype done (project rule: completion is checked in a real browser): run 10.2, open the page at desktop width and at 360 px width, check computed styles for the `hidden` buttons with JS disabled and enabled, copy an instruction, paste it, and confirm it is exactly the template with the right URL.
 
@@ -1218,6 +1249,7 @@ test/collector.test.ts  test/app.test.ts  test/graphs.test.ts
 - 外す仕組み: 閉じた・ロック・本文の `no`・ブロックリスト・確認が古い（ラベル6時間、バッジ24時間）ものは表示しない。バッジを外すとバッジ分は消え、ラベル分は残る。各募集は「どちらで載ったか」を覚えていて、片方の収集が失敗・不完全でも、もう片方の掲載は消さない。バッジ用の検索は候補を足すだけで、削除の根拠にしない。
 - 指示文には Issue のタイトルを一切入れない（URL だけ）ので、タイトル経由のプロンプトインジェクションは入らない。全文は8章。Issue 本文はデータ扱い、新しいクローンで作業（サンドボックスが無ければプロジェクトのコードを動かす前に人間の同意）、「完了」の条件が曖昧なら止まって質問案を見せる、チェックを実行、考えを見ていない別のレビュー担当による確認（最大3巡）、公開前に人間の確認、AI 利用の開示。
 - README バッジはマスコット4人（mint「Contributions welcome!」丁寧なお願い／silver「PRs welcome!」明るく歓迎／navy「Spare tokens?」気が向いたら／orange「Help me out!」本当に困っている）か文字バッジの、どれでもよい。画像として表示されるときだけ数える（Markdown は自前で解析せず、GitHub が表示用に作った HTML の画像を見る。コードやコメントの中、ただの URL は数えない。数えるのはリポのページに表示される README だけ）。一覧の各募集には、そのリポが README に貼った子を小さく表示する（複数あれば先に出た方。文字バッジは子なし）。
+- 各募集には、課題本文の先頭約200文字の抜粋（表示専用の平文。URL・タグ・Markdown のリンク/画像の残骸・不可視文字は除去。リンクにしない・Markdown/HTML として解釈しない）と、題名・ラベル・本文の長さ・箇条書きの数から機械的に推測した規模（`est. small/medium/large`、トークン数は言わない）を出す。抜粋は指示文にも JSON にも入れない。どちらも課題の行と一緒に保存するので、課題が一覧から消えるときに同時に消える。収集の呼び出し回数と D1 文の数は変わらない（6.8）。
 - 秘密なしでフィクスチャを使って手元で全経路を確かめられる。実データは持ち主の読み取り専用トークンを `.dev.vars` に置いて確かめる。
 - 確認できなかったこと: 未認証 GraphQL の可否（トークン必須の設計なので影響なし）、Cloudflare 上での cron 1回の CPU（手元の計測は通常約3ms、長い本文で約8ms、全入力が上限なら約21ms で無料枠の 10ms を超える。途中で打ち切られても進んだ分は残り、同じ仕事を繰り返し続けない）、README 検索の網羅性と反映の速さ（見つからないリポは載らないだけで安全側）。
 - 持ち主に決めてほしいこと（既定値あり）: ドメイン、bot が付けたラベルの扱い、README 再確認の間隔、Workers の無料/有料、試しに使う Issue、fork のバッジの扱い。（README バッジの意味は決定済み。）

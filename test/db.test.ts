@@ -19,7 +19,7 @@ function addTask(db: SqliteD1, id: number, repoId: number, markedAt = '2026-12-0
   db.raw
     .prepare(
       `INSERT INTO tasks VALUES (?, ?, ?, 't', '[]', 0, 'x', 'x', 'x', 'm', 'labeled_by_other', ?,
-                                 '2026-12-09T11:00:00Z', 5, NULL)`,
+                                 '2026-12-09T11:00:00Z', 5, NULL, NULL, NULL)`,
     )
     .run(id, repoId, id, markedAt)
 }

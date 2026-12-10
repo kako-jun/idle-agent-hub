@@ -8,7 +8,7 @@ export const SEARCH_TASKS_QUERY = `query SearchTasks($q: String!, $first: Int!, 
     nodes {
       __typename
       ... on Issue {
-        databaseId number title url state locked createdAt updatedAt body authorAssociation
+        databaseId number title url state locked createdAt updatedAt body bodyText authorAssociation
         author { __typename login }
         comments { totalCount }
         labels(first: 20) { nodes { name } }
@@ -84,7 +84,7 @@ export function buildOpenIssuesQuery(count: number): string {
     issues(first: ${BADGE_ISSUE_PAGE}, states: OPEN, filterBy: { assignee: null },
         orderBy: { field: CREATED_AT, direction: DESC }) {
       nodes {
-        __typename databaseId number title state locked createdAt updatedAt body authorAssociation
+        __typename databaseId number title state locked createdAt updatedAt body bodyText authorAssociation
         author { __typename login }
         assignees { totalCount }
         comments { totalCount }

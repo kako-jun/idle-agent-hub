@@ -24,9 +24,10 @@ for i in 1 2 3 4 5 6; do curl -s http://localhost:8787/cdn-cgi/local/scheduled; 
 Stop the server and run `timeout 900 npm run dev:b` with the same calls to see removals: closed
 issues, a removed label and a removed badge disappear, while labelled issues stay.
 
-The local database lives under `.wrangler/` and keeps its rows between runs. Until the first
-deployment the schema is edited in place (`migrations/0001_init.sql`), so delete `.wrangler/` if it
-was created before the schema changed.
+The local database lives under `.wrangler/` and keeps its rows between runs. The schema is
+deployed, so a change is a new file in `migrations/` (never an edit of an applied one); run
+`npm run db:migrate:local` again after pulling one. Production needs the same migration applied
+before the change is merged (see Deployment, step 6).
 
 Checks: `npm run check` (type check, tests, format).
 

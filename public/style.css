@@ -227,6 +227,13 @@ ol {
   border-color: var(--primary);
 }
 
+.excerpt {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 .facts {
   display: flex;
   flex-wrap: wrap;

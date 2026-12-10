@@ -1,6 +1,8 @@
 import { LABEL, MAX_TASKS_PER_REPO } from './config.ts'
+import { makeExcerpt } from './excerpt.ts'
 import type { BadgeTaskRow, BlockEntry, MarkerBasis, RepoRow, TaskRow } from './db.ts'
 import { BADGES, type Badge } from './mascots.ts'
+import { estimateSize } from './size.ts'
 import { iso, isOwner, isPositiveInt, isRepoName, sanitizeText } from './text.ts'
 
 const OPT_OUT = /^[ \t>*-]*(?:<!--\s*)?idle-agent-hub\s*:\s*no(?![a-z0-9])/im
@@ -241,6 +243,9 @@ function readIssue(
     .filter((label) => label !== '')
     .slice(0, 8)
 
+  // Optional: without the plain text there is no excerpt and no estimate, and nothing is refused.
+  const bodyText = typeof node.bodyText === 'string' ? node.bodyText : null
+
   return {
     issue: {
       task: {
@@ -252,6 +257,9 @@ function readIssue(
         comment_count: commentCount,
         issue_created_at: createdAt,
         issue_updated_at: updatedAt,
+        excerpt: bodyText === null ? null : makeExcerpt(bodyText),
+        size_estimate:
+          bodyText === null ? null : estimateSize(labelNames as string[], bodyText, node.body),
       },
       authorLogin: author ? (author.login as string) : null,
       authorType: author && typeof author.__typename === 'string' ? author.__typename : null,

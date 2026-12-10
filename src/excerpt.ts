@@ -1,0 +1,53 @@
+import { sanitizeText } from './text.ts'
+
+/** Characters of the stored excerpt, before the ellipsis. */
+export const EXCERPT_LENGTH = 200
+// Only the start of the body is looked at, so a very long body costs no more than a short one.
+const HEAD_LENGTH = 600
+// A cut at a space is preferred when it keeps at least this much of the excerpt.
+const MIN_WORD_CUT = 120
+
+const IMAGE = /!\[[^\]\n]*\]\(\S*/g
+const LINK = /\[([^\]\n]*)\]\(\S*/g
+// A tag (or an autolink) cannot contain "<" or ">", so the pattern is linear; "a < b" is not one.
+const TAG = /<\/?[a-z!][^<>]*>/gi
+const URL_LIKE = /\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S*/gi
+
+/** The first `count` code points, without ever copying the whole of a long text. */
+function head(value: string, count: number): string {
+  let end = 0
+  let seen = 0
+  for (const character of value) {
+    if (seen === count) break
+    end += character.length
+    seen += 1
+  }
+  return value.slice(0, end)
+}
+
+/**
+ * A short, display-only text from the plain-text body of an issue, or null when nothing is left.
+ * Invisible and direction-changing characters, addresses, tags and Markdown image and link
+ * leftovers are removed. The result is data to show: it is never put into an instruction, and
+ * never made a link.
+ */
+export function makeExcerpt(bodyText: string): string | null {
+  // Invisible characters go first, so that they cannot hide an address from the patterns below.
+  const clean = sanitizeText(head(bodyText, HEAD_LENGTH), HEAD_LENGTH)
+    .replace(IMAGE, ' ')
+    .replace(LINK, '$1')
+    .replace(TAG, ' ')
+    .replace(URL_LIKE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const characters = Array.from(clean)
+  if (characters.length === 0) return null
+  if (characters.length <= EXCERPT_LENGTH) return clean
+  let end = EXCERPT_LENGTH
+  // Cut at a space when the text continues in the middle of a word.
+  if (characters[end] !== ' ') {
+    const space = characters.lastIndexOf(' ', end)
+    if (space >= MIN_WORD_CUT) end = space
+  }
+  return `${characters.slice(0, end).join('').trimEnd()}…`
+}
