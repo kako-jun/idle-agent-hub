@@ -402,11 +402,8 @@ ol {
   align-items: center;
   min-height: 44px;
   color: var(--link);
-  text-decoration: none;
-}
-
-.text-link:hover {
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .reassure {
@@ -431,6 +428,13 @@ ol {
 
 .invite p {
   margin: 0;
+}
+
+/* A larger tap area without moving the line. */
+.invite a {
+  display: inline-block;
+  padding: 12px 0;
+  margin: -12px 0;
 }
 
 @media (max-width: 599px) {
@@ -516,6 +520,11 @@ summary {
   color: var(--link);
   list-style: none;
   cursor: pointer;
+}
+
+/* Closer to the sentence above; the tap area stays 44 px (it overlaps the margin). */
+.task-main summary {
+  margin-top: -8px;
 }
 
 summary:hover {
