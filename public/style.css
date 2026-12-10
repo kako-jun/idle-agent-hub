@@ -123,7 +123,15 @@ footer {
 }
 
 .tagline {
-  font-size: 16px;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+@media (max-width: 599px) {
+  .tagline {
+    font-size: 19px;
+  }
 }
 
 .hero .lede {
