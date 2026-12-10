@@ -404,15 +404,17 @@ test('the excerpt keeps its line breaks as text; CSS shows them', async () => {
   assert.match(css, /\.excerpt\s*\{[^}]*white-space:\s*pre-line/)
 })
 
-test("every card has a mascot with words: the badge's own, or the orange one for a label", async () => {
+test("every card has a mascot whose alt is its own lettering: the badge's, or mint for a label", async () => {
   const label = await page(task({ badge: null }))
-  assert.ok(label.includes('src="/badge/orange.webp"'))
-  assert.ok(label.includes('<p class="speech">Agent contributions welcome</p>'))
+  assert.ok(label.includes('src="/badge/mint.webp"'))
+  assert.ok(label.includes('alt="Contributions welcome!"'))
   assert.ok(!label.includes('welcomes agents'))
   const badge = await page(task({ badge: 'navy' }))
   assert.ok(badge.includes('src="/badge/navy.webp"'))
-  assert.ok(badge.includes('<p class="speech">Spare tokens?</p>'))
-  assert.match(css, /\.speech::after/)
+  assert.ok(badge.includes('alt="Spare tokens?"'))
+  // The picture says its words itself: no bubble repeats them.
+  for (const html of [label, badge]) assert.ok(!html.includes('speech'))
+  assert.ok(!css.includes('.speech'))
 })
 
 test('facts: a quiet line when nobody else is on it, the primary action and the reassurance', async () => {

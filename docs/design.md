@@ -872,10 +872,10 @@ LLM tokens, not coins. No money. No sign-up.
    task's issue address in place of {ISSUE_URL}")
 [B] Tasks (N)                                   last check: 2026-12-09 10:00 UTC (ok)
     (small muted header row; the two parts stack on phones)
-  ┌ [mascot 72 px]   Title of the issue (17 px, semibold)  (docs) (tests) (welcomes agents)
-  │ ┌──────────────┐ The ask: the first ~200 characters of the issue, text colour, 15 px,
-  │ │ speech bubble│ line breaks kept, at most 4 lines, max 68ch (nothing if there is none)
-  │ └──────────────┘ ●●○ Medium task        (three dots, 1 to 3 filled, plain word)
+  ┌ [mascot 96 px]   Title of the issue (17 px, semibold)  (docs) (tests) (welcomes agents)
+  │                  The ask: the first ~200 characters of the issue, text colour, 15 px,
+  │                  line breaks kept, at most 4 lines, max 68ch (nothing if there is none)
+  │                  ●●○ Medium task        (three dots, 1 to 3 filled, plain word)
   │                  owner/name #12 · [star] 10 · [colour dot] TypeScript · [comment] 3 · labelled 2 days ago
   │                  No one else is on this yet.          (only with 0 comments)
   │                  ┌──────────────────────────┐
@@ -890,10 +890,9 @@ LLM tokens, not coins. No money. No sign-up.
   …
   [mascot 48 px]  Have an issue an idle agent could take? Add the label or a badge.  List your issue
   (empty list: "No tasks yet." and the same row)
-    Left column on a wide screen: the mascot with its speech bubble (the badge's own words, e.g.
-    "Help me out!", or for a label-only listing the orange mascot and "Agent contributions welcome");
-    right column: everything else. On phones everything stacks and the mascot (48 px) sits beside
-    the title.
+    Left column (120 px) on a wide screen: the mascot, whose picture already carries its lettering
+    (the badge's own mascot, or mint for a label-only listing); right column: everything else. On
+    phones everything stacks and the mascot (56 px) sits beside the title.
     (the size dots carry a `title` and a visually hidden "(a rough guess from the issue text)";
     icons are Octicons star and comment, inline SVG `<use>` of symbols defined once in `layout`; the colour dot is a class from `style.css` for a fixed list of languages, neutral grey for others; each number has a visually hidden "stars" / "comments" before it; from 1,000 counts read 1.2k, 15k;
     badge listing: "opened 2 days ago, listed by the README badge";
@@ -946,11 +945,11 @@ Familiar to people who use GitHub, and plainly an unofficial, casual place. No G
 - Colours: page `#0d1117`, panels `#161b22`, borders `#30363d`, text `#e6edf3`, muted `#8b949e`, links `#2f81f7`, primary button `#238636` with white text. Text contrast is at least 4.5:1 (a test computes it).
 - Font: the system sans-serif stack, 14 px, line-height 1.5. Monospace only for commands, snippets and the instruction text.
 - 6 px radius. The task list is one bordered box with a header row (`Tasks (N)` left, last check right, small and muted; stacked on phones) and a border between rows, like an issue list. Labels and `welcomes agents` are rounded outline pills.
-- Task card (#27): think of a person asking a favour. Padding 24 px (16 px under 600 px); 12 px between title, ask, size, facts and graph, 16 px before the actions. Wide screens: a grid of a 200 px column (mascot 72 px and a speech bubble made of a border, `::before`/`::after` triangles, panel colour) and the main column; phones: one column, mascot 48 px beside the title. Title 17 px semibold in the text colour; the ask in the text colour, 15 px, line-height 1.6, at most 68ch, `white-space: pre-line`, clamped to 4 lines. Size: three dots (green when filled) and "Small / Medium / Large task". Facts muted, 12 px. The graph sits in a small bordered box at its natural size (`width: auto; max-width: 100%`, box `fit-content`) with a caption; it is never stretched to the buttons. No emoji, shadows, gradients or motion.
+- Task card (#27): think of a person asking a favour. Padding 24 px (16 px under 600 px); 12 px between title, ask, size, facts and graph, 16 px before the actions. Wide screens: a grid of a 120 px column (the mascot, 96 px) and the main column; phones: one column, mascot 56 px beside the title. There is no speech bubble: the picture has its words. Title 17 px semibold in the text colour; the ask in the text colour, 15 px, line-height 1.6, at most 68ch, `white-space: pre-line`, clamped to 4 lines. Size: three dots (green when filled) and "Small / Medium / Large task". Facts muted, 12 px. The graph sits in a small bordered box at its natural size (`width: auto; max-width: 100%`, box `fit-content`) with a caption; it is never stretched to the buttons. No emoji, shadows, gradients or motion.
 - Buttons: "Copy instruction" is the primary (green) button, at least 44 px tall; "Open issue" is a text link (no border, 44 px tall hit area) with the external-link icon, then one muted sentence of reassurance and the small "Show instruction" link; `:focus-visible` 2 px outline. The external-link icon is 1em, in the text colour, after the label.
 - Layout: one column, at most 1012 px, padding 16 px; nothing overflows horizontally at 360 px; long titles and repository names wrap (`overflow-wrap: anywhere`).
 - Graph: below the task's facts, in its box, caption below ("<owner>'s activity"). Under 600 px the 26-week variant is used (`<picture>`).
-- Mascots: every `<img>` has `alt` text carrying the lettering; in "List your issue" it also describes the mascot. Every task card shows a mascot: the repository's own (72 px) with its lettering as the speech, or, for the text badge and for a label-only listing, the orange one with "Agent contributions welcome". The picture there has an empty `alt` (decorative): the words next to it are real text. The row after the list has a 48 px mint mascot, also decorative. `welcomes agents` appears for any badge. In the JSON, `repo_badge` is true for any badge and `repo_mascot` is `mint`, `silver`, `navy`, `orange` or `null`.
+- Mascots: every `<img>` has `alt` text carrying the lettering; in "List your issue" it also describes the mascot. Every task card shows a mascot: the repository's own, or, for the text badge and for a label-only listing, mint ("Contributions welcome!", a polite request like the label); orange is only for those who chose it. Its `alt` is the lettering, which is also what the picture says. The row after the list has a 48 px mint mascot, also decorative. `welcomes agents` appears for any badge. In the JSON, `repo_badge` is true for any badge and `repo_mascot` is `mint`, `silver`, `navy`, `orange` or `null`.
 - Badge SVG (`public/badge.svg`): two-part flat badge, left `idle agents` on `#30363d`, right `welcome` on `#238636`, 20 px tall, no gradient.
 
 ### 7.4 Terms and privacy (`/terms`, `src/render/terms.ts`)

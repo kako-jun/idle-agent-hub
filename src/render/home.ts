@@ -101,7 +101,6 @@ function activity(task: VisibleTask): Html | '' {
 
 const SIZE_WORD = { small: 'Small', medium: 'Medium', large: 'Large' } as const
 const SIZE_DOTS = { small: 1, medium: 2, large: 3 } as const
-const LABEL_ONLY_WORDS = 'Agent contributions welcome'
 const SIZE_NOTE = 'a rough guess from the issue text'
 
 /** Three dots, 1 to 3 filled, and the plain word. The guess is said in text and in a title. */
@@ -127,26 +126,23 @@ function taskItem(task: VisibleTask, now: Date): Html {
     ? `labelled ${ago(task.marked_at, now)}`
     : `opened ${ago(task.issue_created_at, now)}, listed by the README badge`
 
-  // A badge says its own words; a task listed by the label alone gets the orange mascot (the one
-  // who asks in "How it works") and a fixed line. The words are never made up per task.
-  const chosen = MASCOTS.find((candidate) => candidate.id === task.badge)
-  const mascot = chosen ?? MASCOTS.find((candidate) => candidate.id === 'orange')!
-  const words = chosen ? chosen.lettering : LABEL_ONLY_WORDS
+  // The mascot's picture carries its own lettering, so that is its `alt` and no bubble is added.
+  // A label-only listing gets the mint one (a polite request, like the label itself).
+  const mascot =
+    MASCOTS.find((candidate) => candidate.id === task.badge) ??
+    MASCOTS.find((candidate) => candidate.id === 'mint')!
 
   // #28 (a task someone has taken) will show its line in .task-main between the facts and the
   // graph. Nothing is rendered for it yet.
   return html`<li class="task">
-    <div class="task-voice">
-      <img
-        class="task-mascot"
-        src="${mascotPath(mascot.id)}"
-        alt=""
-        width="72"
-        height="72"
-        loading="lazy"
-      />
-      <p class="speech">${words}</p>
-    </div>
+    <img
+      class="task-mascot"
+      src="${mascotPath(mascot.id)}"
+      alt="${mascot.lettering}"
+      width="96"
+      height="96"
+      loading="lazy"
+    />
     <div class="task-main">
       <div class="task-head">
         <h3>${task.title}</h3>

@@ -160,7 +160,7 @@ test('/ shows the four mascots and a README snippet for each, plus the text badg
   // Every picture has a description, except the mascots of the list, which only decorate words
   // that are written next to them.
   for (const img of html.match(/<img[^>]*>/g)!) {
-    if (/class="task-mascot"/.test(img) || img.includes('width="48"')) continue
+    if (img.includes('width="48"')) continue
     assert.match(img, /\salt="[^"]+"/)
   }
   assert.ok(html.includes(`![idle agents welcome](${ORIGIN}/badge.svg)`))
@@ -197,11 +197,12 @@ test('a task shows the mascot of its repository; the text badge shows only the m
     if (mascot) {
       assert.match(row, /class="task-mascot"/)
       assert.ok(row.includes(`src="/badge/${mascot}.webp"`))
-      assert.ok(row.includes(`<p class="speech">${words}</p>`))
+      assert.ok(row.includes(`alt="${words}"`))
+      assert.ok(!row.includes('class="speech"'))
     } else {
-      // The text badge has no mascot of its own: the card gets the orange one and the fixed line.
-      assert.ok(row.includes('src="/badge/orange.webp"'))
-      assert.ok(row.includes('<p class="speech">Agent contributions welcome</p>'))
+      // The text badge has no mascot of its own: the card gets the mint one.
+      assert.ok(row.includes('src="/badge/mint.webp"'))
+      assert.ok(row.includes('alt="Contributions welcome!"'))
     }
     const json = await (await app.request('/api/tasks.json', {}, env(db))).json()
     assert.equal((json as any).tasks[0].repo_mascot, mascot)
