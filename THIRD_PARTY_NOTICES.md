@@ -2,7 +2,7 @@
 
 ## Octicons
 
-The star, comment, link-external, GitHub mark, sun, moon and check icons (`star-16`, `comment-16`, `link-external-16`, `mark-github-16`, `sun-16`, `moon-16`, `check-16`) are from
+The star, comment, link-external, GitHub mark, sun, moon, check and globe icons (`star-16`, `comment-16`, `link-external-16`, `mark-github-16`, `sun-16`, `moon-16`, `check-16`, `globe-16`) are from
 [Octicons](https://github.com/primer/octicons) by GitHub. Octicons is licensed under the MIT License:
 
     MIT License
