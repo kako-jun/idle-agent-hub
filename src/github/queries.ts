@@ -131,7 +131,7 @@ export function buildClaimsQuery(count: number): string {
     issue(number: $k${i}) {
       state
       author { ${PERSON} }
-      comments(last: ${CLAIM_COMMENTS}) { totalCount pageInfo { hasPreviousPage startCursor } nodes { createdAt body author { ${PERSON} } } }
+      comments(last: ${CLAIM_COMMENTS}) { pageInfo { hasPreviousPage startCursor } nodes { createdAt body author { ${PERSON} } } }
       timelineItems(last: ${CLAIM_REFERENCES}, itemTypes: [CROSS_REFERENCED_EVENT]) {
         nodes { __typename
           ... on CrossReferencedEvent { source { __typename

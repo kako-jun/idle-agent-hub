@@ -520,11 +520,11 @@ async function claimStage(context: Context): Promise<void> {
   const answer = await source.claims(targets)
   if (answer.rateRemaining < MIN_RATE_REMAINING) context.next.backoff_until = answer.rateResetAt
 
+  const byId = new Map(targets.map((target) => [target.id, target]))
   const updates: ClaimUpdate[] = []
   let unreadable = 0
   for (const { id, issue } of answer.results) {
-    const target = targets.find((candidate) => candidate.id === id)!
-    const claim = evaluateClaims(issue, now, target)
+    const claim = evaluateClaims(issue, now, byId.get(id)!)
     // An answer that cannot be understood changes nothing.
     if (claim === undefined) unreadable += 1
     else updates.push({ id, claim })

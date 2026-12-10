@@ -452,47 +452,65 @@ export class GraphQLSource implements GitHubSource, GraphSource {
 
   /**
    * Comments and pull request references of listed issues (docs/design.md 6.9). One request; when the
-   * answer is over the size bound it is asked again in halves, down to one issue, and an issue that
-   * is too large even alone is left out. An issue with more comments than the first page holds gets
-   * its older ones (up to CLAIM_COMMENTS_MAX in all) in one more request. All of it together is at
-   * most CLAIM_MAX_REQUESTS requests; what the budget does not reach is left out.
+   * answer is over the size bound the issues are asked again in halves, **breadth first** (both halves
+   * of a batch before the halves of either), down to one issue; an issue that is too large alone is
+   * left out and the others are read first. An issue with more comments than the first page holds
+   * gets its older ones (up to CLAIM_COMMENTS_MAX in all) in one more request. All of it together is
+   * at most CLAIM_MAX_REQUESTS requests; what the budget does not reach is left out.
+   *
+   * What was read is kept when a later request fails (with anything but a rate limit, which throws
+   * so that the collector backs off). Only a failure of the very first request throws. With every
+   * request failed or too large, `rateRemaining` stays Infinity: no rate limit was seen, so the
+   * collector does not back off.
    */
   async claims(issues: ClaimRequest[]): Promise<ClaimAnswer> {
     const state: ClaimRun = { left: CLAIM_MAX_REQUESTS, remaining: Infinity, resetAt: '' }
-    const results = await this.#claimBatch(issues, state)
+    const results = await this.#claimBatches(issues, state)
     await this.#olderComments(issues, results, state)
     return { results, rateRemaining: state.remaining, rateResetAt: state.resetAt }
   }
 
+  async #claimBatches(issues: ClaimRequest[], state: ClaimRun): Promise<ClaimResult[]> {
+    const results: ClaimResult[] = []
+    const queue = issues.length > 0 ? [issues] : []
+    let first = true
+    while (queue.length > 0 && state.left > 0) {
+      const batch = queue.shift()!
+      state.left -= 1
+      try {
+        results.push(...(await this.#claimBatch(batch, state)))
+      } catch (error) {
+        if (error instanceof ResponseTooLarge) {
+          // One issue alone that is too large is given up: nothing is written for it, so its old
+          // claim lapses on its own. Otherwise ask about each half, after the other batches.
+          if (batch.length > 1) {
+            const middle = Math.ceil(batch.length / 2)
+            queue.push(batch.slice(0, middle), batch.slice(middle))
+          }
+        } else if (first || (error instanceof SourceError && error.retryAfter)) {
+          throw error
+        }
+        // Any other later failure: go on with what has been read.
+      }
+      first = false
+    }
+    return results
+  }
+
   /** One claims request (see `claims`); the nodes of the issues that came. */
   async #claimBatch(issues: ClaimRequest[], state: ClaimRun): Promise<ClaimResult[]> {
-    if (issues.length === 0 || state.left <= 0) return []
-    state.left -= 1
     const variables: Record<string, string | number> = {}
     issues.forEach((issue, i) => {
       variables[`o${i}`] = issue.owner
       variables[`n${i}`] = issue.name
       variables[`k${i}`] = issue.number
     })
-    let answer: { data: Record<string, any>; failed: Set<unknown> }
-    try {
-      answer = await this.#claimPost(
-        buildClaimsQuery(issues.length),
-        variables,
-        issues.length,
-        state,
-      )
-    } catch (error) {
-      if (!(error instanceof ResponseTooLarge)) throw error
-      // Too much text in this answer: ask about each half. One issue alone that is too large is
-      // given up: nothing about it is written, so its old claim lapses on its own.
-      if (issues.length === 1) return []
-      const middle = Math.ceil(issues.length / 2)
-      return [
-        ...(await this.#claimBatch(issues.slice(0, middle), state)),
-        ...(await this.#claimBatch(issues.slice(middle), state)),
-      ]
-    }
+    const answer = await this.#claimPost(
+      buildClaimsQuery(issues.length),
+      variables,
+      issues.length,
+      state,
+    )
     return issues.flatMap((issue, i) => {
       const node = answer.data[`r${i}`]?.issue
       return answer.failed.has(`r${i}`) || !node ? [] : [{ id: issue.id, issue: node }]
@@ -564,8 +582,8 @@ export class GraphQLSource implements GitHubSource, GraphSource {
         state,
       )
     } catch (error) {
-      // Too large: those issues keep only their newest comments (the limit is documented).
-      if (error instanceof ResponseTooLarge) return
+      // Too large, or any failure but a rate limit: those issues keep only their newest comments.
+      if (error instanceof SourceError && !error.retryAfter) return
       throw error
     }
     wanted.forEach(({ comments }, i) => {

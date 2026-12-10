@@ -767,3 +767,91 @@ test('the public graph route serves only a claimant whose claim holds now', asyn
   claimWith(now, `strftime('%Y-%m-%dT%H:%M:%SZ','now','-2 days')`)
   assert.equal((await request(db, '/graph/alice.svg')).status, 404)
 })
+
+// ---- Breadth first, and what a later failure does to what was read.
+
+test('halving is breadth first: a giant on the left does not leave the right half unread', async () => {
+  const { calls, source } = serving((n) =>
+    n === 1 ? claimNode([GIANT]) : claimNode([claimComment('alice', ago(HOUR))]),
+  )
+  const { results } = await source.claims(makeIssues(8))
+  // Whole (too large), 1-4 (too large), 5-8 (read), then 1-2 (too large): the budget is used up.
+  assert.deepEqual(
+    results.map((r) => r.id),
+    [5, 6, 7, 8],
+  )
+  assert.deepEqual(
+    calls.map((call) => Object.keys(call.variables).filter((key) => key[0] === 'k').length),
+    [8, 4, 4, 2],
+  )
+})
+
+/** A fake fetch whose answers come from a script: a body, or a status number for a failure. */
+function scripted(steps: (unknown | number)[]) {
+  let i = 0
+  const queries: string[] = []
+  const fetch = async (_url: unknown, init: any) => {
+    queries.push(JSON.parse(init.body).query)
+    const step = steps[i++]
+    if (typeof step === 'number')
+      return new Response('x', { status: step, headers: { 'retry-after': '60' } })
+    return new Response(JSON.stringify({ data: { rateLimit: RATE, ...(step as object) } }))
+  }
+  return { queries, source: new GraphQLSource('tkn', fetch as any) }
+}
+
+const fine = (login: string) => ({ issue: claimNode([claimComment(login, ago(HOUR))]) })
+
+test('a failure after something was read keeps what was read; only a rate limit throws', async () => {
+  // Too large as a whole, then 1-2 is read and 3-4 fails with a 500: issues 1 and 2 are kept.
+  const huge = { r0: { issue: claimNode([GIANT]) }, r1: fine('x'), r2: fine('x'), r3: fine('x') }
+  const kept = scripted([huge, { r0: fine('a'), r1: fine('b') }, 500])
+  const { results } = await kept.source.claims(makeIssues(4))
+  assert.deepEqual(
+    results.map((r) => r.id),
+    [1, 2],
+  )
+  // The same, but the second failure is a rate limit: it throws, so that the collector backs off.
+  const limited = scripted([huge, { r0: fine('a'), r1: fine('b') }, 429])
+  await assert.rejects(
+    limited.source.claims(makeIssues(4)),
+    (e: any) => e instanceof SourceError && !!e.retryAfter,
+  )
+  // A failure of the very first request throws.
+  await assert.rejects(scripted([500]).source.claims(makeIssues(2)), SourceError)
+})
+
+test('a failing request for older comments keeps the newest ones; a rate limit there throws', async () => {
+  const withMore = (comments: unknown[]) => ({
+    r0: {
+      issue: claimNode([], [], {
+        comments: { pageInfo: { hasPreviousPage: true, startCursor: 'C' }, nodes: comments },
+      }),
+    },
+  })
+  const newest = [claimComment('alice', ago(HOUR))]
+  const failing = scripted([withMore(newest), 502])
+  const { results } = await failing.source.claims(makeIssues(1))
+  assert.equal(evaluateClaims(results[0]!.issue, NOW, REPO)?.by, 'alice')
+  const limited = scripted([withMore(newest), 429])
+  await assert.rejects(limited.source.claims(makeIssues(1)), (e: any) => !!e.retryAfter)
+})
+
+test('tasks that the budget did not reach keep their claim as it was, and it lapses on its own', async () => {
+  const { db, source } = await listed(2)
+  source.claimNodes.set(1, claimNode([claimComment('alice', ago(HOUR))]))
+  source.claimNodes.set(2, claimNode([claimComment('bob', ago(HOUR))]))
+  await runCollector(db, source, NOW, { siteOrigin: ORIGIN })
+  const read = claims(db)[1]!.claim_read_at
+  // From now on only task 1 is answered; task 2 is not reached.
+  source.claimNodes.delete(2)
+  const later = new Date(NOW.getTime() + 30 * 60_000)
+  await runCollector(db, source, later, { siteOrigin: ORIGIN })
+  assert.equal(claims(db)[1]!.claim_read_at, read)
+  // Shown while the last answer is under a day old, free after that.
+  db.raw.exec(`UPDATE tasks SET label_verified_at = '${later.toISOString()}'`)
+  assert.equal((await listVisibleTasks(db, later)).find((t) => t.number === 2)?.claim?.by, 'bob')
+  const nextDay = new Date(NOW.getTime() + 25 * HOUR)
+  db.raw.exec(`UPDATE tasks SET label_verified_at = '${nextDay.toISOString()}'`)
+  assert.equal((await listVisibleTasks(db, nextDay)).find((t) => t.number === 2)?.claim, null)
+})
