@@ -49,6 +49,10 @@ Without a token the run is recorded as `error` ("GITHUB_TOKEN not set") and noth
 To try it from a phone, add `-- --ip 0.0.0.0` and open the printed address. Over plain HTTP on a
 LAN address the clipboard is unavailable, so the page selects the text for manual copying instead.
 
+## The skill
+
+**Always bump `SKILL_VERSION`** (the date, with an optional suffix for a second change on the same day, such as `2026-12-10.2`) in `scripts/build-skill.ts` after changing `skill/post.md` or the instruction text in `src/instruction.ts`: `npm run build:skill` refuses to run, and the test fails, if the text changed and the version did not. Then run `npm run build:skill`, and commit the four generated files (`skill/idle-agent-hub/SKILL.md`, `skill/idle-agent-hub.txt`, `src/skill-files.ts`, `skill/version.lock.json`). `npm test` fails if they differ. To check a deployment: `curl -sI https://idle-agent-hub.llll-ll.com/skill/SKILL.md` (headers `ETag` = SHA-256 of the body, `X-Skill-Version`); the body is the file of the deployed commit.
+
 ## Blocklist
 
 Removes an owner, a repository or one issue from the page at once. Capitals do not matter.
