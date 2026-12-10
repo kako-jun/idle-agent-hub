@@ -11,6 +11,12 @@ const IMAGE = /!\[[^\]\n]*\]\(\S*/g
 const LINK = /\[([^\]\n]*)\]\(\S*/g
 // A tag (or an autolink) cannot contain "<" or ">", so the pattern is linear; "a < b" is not one.
 const TAG = /<\/?[a-z!][^<>]*>/gi
+// What is left of Markdown in text that is not plain: emphasis, code, headings, reference
+// definitions ("[1]:") and e-mail addresses. Light on purpose; plain text has little of it.
+const MARKUP = /\*\*|__|~~|`+/g
+const REFERENCE = /\[[^\]\n]*\]:/g
+const HEADING = /(?<=^|\s)#{1,6}(?=\s)/g
+const EMAIL = /[^\s@]+@[^\s@]+/g
 const URL_LIKE = /\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S*/gi
 
 /** The first `count` code points, without ever copying the whole of a long text. */
@@ -38,6 +44,10 @@ export function makeExcerpt(bodyText: string): string | null {
     .replace(LINK, '$1')
     .replace(TAG, ' ')
     .replace(URL_LIKE, ' ')
+    .replace(EMAIL, ' ')
+    .replace(REFERENCE, ' ')
+    .replace(HEADING, ' ')
+    .replace(MARKUP, '')
     .replace(/\s+/g, ' ')
     .trim()
   const characters = Array.from(clean)

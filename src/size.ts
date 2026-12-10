@@ -42,8 +42,8 @@ export function countItems(markdown: string): number {
 
 /**
  * A rough guess of how big a task is, from its labels and the text of its issue (docs/design.md
- * 6.3a). Labels decide first (a task that has both kinds is judged by its text); then the length of
- * the plain text and the number of list items in the Markdown. null: there is no text to judge.
+ * 6.8). Labels decide first (a task that has both kinds is judged by its text); then the length of
+ * the text (UTF-16 length) and the number of list items in the Markdown. null: there is no text to judge.
  * It says nothing about tokens.
  */
 export function estimateSize(

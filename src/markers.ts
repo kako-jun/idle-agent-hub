@@ -243,8 +243,10 @@ function readIssue(
     .filter((label) => label !== '')
     .slice(0, 8)
 
-  // Optional: without the plain text there is no excerpt and no estimate, and nothing is refused.
-  const bodyText = typeof node.bodyText === 'string' ? node.bodyText : null
+  // The label search also asks for the plain text. The badge scan reads up to 90 bodies in one
+  // answer and does not (it would double the answer): the Markdown source stands in, and the
+  // excerpt cleaning removes its markup (docs/design.md 6.8). Never refused for lack of it.
+  const text = typeof node.bodyText === 'string' ? node.bodyText : node.body
 
   return {
     issue: {
@@ -257,9 +259,8 @@ function readIssue(
         comment_count: commentCount,
         issue_created_at: createdAt,
         issue_updated_at: updatedAt,
-        excerpt: bodyText === null ? null : makeExcerpt(bodyText),
-        size_estimate:
-          bodyText === null ? null : estimateSize(labelNames as string[], bodyText, node.body),
+        excerpt: makeExcerpt(text),
+        size_estimate: estimateSize(labelNames as string[], text, node.body),
       },
       authorLogin: author ? (author.login as string) : null,
       authorType: author && typeof author.__typename === 'string' ? author.__typename : null,

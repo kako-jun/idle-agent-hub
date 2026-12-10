@@ -97,6 +97,11 @@ keep appearing, see the CPU figures in [design.md](design.md#66-budget-per-run).
    on the live site (issue #7).
 6. Workers Builds is connected to the repository (2026-12-09): a merge to `main` deploys the Worker.
    Migrations stay manual: apply them (step 2) before merging a change that needs a new schema.
+   **Order matters:** deploy the code first and `listVisibleTasks` selects columns that do not
+   exist yet, so the page and the JSON fail until the migration is applied. Always run
+   `npx wrangler d1 migrations apply idle-agent-hub --remote` first (0002 adds `excerpt` and
+   `size_estimate`). Rollback: going back to older code is safe with the migration applied, because
+   the new columns are nullable and older code ignores them; no `DROP COLUMN` is needed.
    Preview branch builds are switched off in the dashboard (Settings, Builds, "Preview branch
    builds", turned off by kako-jun 2026-12-09), so a pull request gets no Workers Builds check;
    the `check` job (type check, tests, format) is the one that counts. Left on, they fail

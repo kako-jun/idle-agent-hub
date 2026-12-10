@@ -84,7 +84,7 @@ export function buildOpenIssuesQuery(count: number): string {
     issues(first: ${BADGE_ISSUE_PAGE}, states: OPEN, filterBy: { assignee: null },
         orderBy: { field: CREATED_AT, direction: DESC }) {
       nodes {
-        __typename databaseId number title state locked createdAt updatedAt body bodyText authorAssociation
+        __typename databaseId number title state locked createdAt updatedAt body authorAssociation
         author { __typename login }
         assignees { totalCount }
         comments { totalCount }

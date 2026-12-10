@@ -170,9 +170,33 @@ test('collection stores a cleaned excerpt and a size, not the body', async () =>
   assert.ok(!columns.includes('body'))
 })
 
-test('a missing bodyText is not a reason to refuse the issue', async () => {
-  const { db } = await collect({ bodyText: undefined })
-  assert.deepEqual(stored(db), [{ excerpt: null, size_estimate: null }])
+test('without bodyText (the badge scan) the Markdown body stands in, cleaned', async () => {
+  const body =
+    '## Plan\n\nUse **bold** and `code`, write to a@b.example.\n\n[1]: https://x.example/'
+  const { db } = await collect({ body, bodyText: undefined })
+  assert.deepEqual(stored(db), [
+    { excerpt: 'Plan Use bold and code, write to', size_estimate: 'small' },
+  ])
+})
+
+test('a label alone can decide the size; no text and no label gives none', () => {
+  assert.equal(estimateSize(['good first issue'], '', ''), 'small')
+  assert.equal(estimateSize(['epic'], '', ''), 'large')
+  assert.equal(estimateSize(['docs'], '', ''), null)
+})
+
+test('an issue with a size label and an empty body still gets its size', async () => {
+  const labels = { nodes: [{ name: LABEL }, { name: 'epic' }] }
+  const { db } = await collect({ body: '', bodyText: undefined, labels })
+  assert.deepEqual(stored(db), [{ excerpt: null, size_estimate: 'large' }])
+})
+
+test('excerpt: emphasis, code marks, headings, references and e-mail addresses go', () => {
+  assert.equal(
+    makeExcerpt('# Title\n**bold** `code` ~~x~~ mail me@x.example'),
+    'Title bold code x mail',
+  )
+  assert.equal(makeExcerpt('see [1] and\n[1]: https://x.example'), 'see [1] and')
 })
 
 test('a rescan replaces the excerpt and the size', async () => {
