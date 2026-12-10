@@ -2,6 +2,8 @@ import scenarioA from '../../fixtures/scenario-a.json' with { type: 'json' }
 import scenarioB from '../../fixtures/scenario-b.json' with { type: 'json' }
 import { BADGE_ISSUE_PAGE, PAGE_SIZE, README_PATHS, REPO_PAGE_SIZE } from '../config.ts'
 import type {
+  ClaimAnswer,
+  ClaimRequest,
   GitHubSource,
   GraphSource,
   UserGraphs,
@@ -25,6 +27,8 @@ type Fixture = {
   rendered: Record<string, string[]>
   /** Levels per graph key (user login, or owner/name); a key without data has none. */
   graphs: Record<string, string>
+  /** Per owner/name#number: who has taken it and how long ago (turned into times at the call). */
+  claims?: Record<string, { kind: 'comment' | 'pr'; by: string; daysAgo: number; number?: number }>
 }
 
 const RATE = { rateRemaining: 5000, rateResetAt: '2000-01-01T00:00:00Z' }
@@ -61,6 +65,45 @@ export class FixtureSource implements GitHubSource, GraphSource {
 
   async repoGraph(owner: string, name: string): Promise<string | null> {
     return this.#fixture.graphs[`${owner}/${name}`] ?? null
+  }
+
+  async claims(issues: ClaimRequest[]): Promise<ClaimAnswer> {
+    const day = 24 * 60 * 60 * 1000
+    const results = issues.map((issue) => {
+      const claim = this.#fixture.claims?.[`${issue.owner}/${issue.name}#${issue.number}`]
+      const author = { __typename: 'User', login: claim?.by }
+      const createdAt = new Date(Date.now() - (claim?.daysAgo ?? 0) * day).toISOString()
+      const comments =
+        claim?.kind === 'comment'
+          ? [{ createdAt, body: 'idle-agent-hub: taking this', author }]
+          : []
+      const references =
+        claim?.kind === 'pr'
+          ? [
+              {
+                __typename: 'CrossReferencedEvent',
+                source: {
+                  __typename: 'PullRequest',
+                  number: claim.number ?? 1,
+                  state: 'OPEN',
+                  createdAt,
+                  author,
+                  repository: { name: issue.name, owner: { login: issue.owner } },
+                },
+              },
+            ]
+          : []
+      return {
+        id: issue.id,
+        issue: {
+          state: 'OPEN',
+          author: { __typename: 'User', login: 'reporter' },
+          comments: { nodes: comments },
+          timelineItems: { nodes: references },
+        },
+      }
+    })
+    return { results, ...RATE }
   }
 
   async searchPage(after: string | null, first = PAGE_SIZE): Promise<SearchPage> {

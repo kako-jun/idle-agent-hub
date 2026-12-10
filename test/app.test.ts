@@ -12,6 +12,7 @@ import {
   found,
   issue,
   LABEL,
+  NO_CLAIM,
   ORIGIN,
   ownIssue,
   render,
@@ -140,6 +141,7 @@ test('/ stays small and quick to render with 200 tasks', async () => {
       primary_language: 'TypeScript',
       badge: 'mint',
       graph_key: 'example-org/tool',
+      ...NO_CLAIM,
     }
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
@@ -291,6 +293,7 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
       'listed_by',
       'marked_at',
       'created_at',
+      'claim',
       'instruction',
     ])
     assert.equal(task.url, `https://github.com/example-org/tool/issues/${task.number}`)

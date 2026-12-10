@@ -1,5 +1,7 @@
 import {
   BADGE_SCAN_BATCH,
+  BADGE_STALE_AFTER_MS,
+  CLAIM_BATCH,
   DEFAULT_SITE_ORIGIN,
   MAX_TASKS_PER_REPO,
   MIN_RATE_REMAINING,
@@ -9,11 +11,14 @@ import {
   README_TTL_MINUTES,
   SEARCH_CAP,
   SEARCH_TRIES,
+  STALE_AFTER_MS,
 } from './config.ts'
+import { evaluateClaims } from './claims.ts'
 import * as store from './db.ts'
 import type {
   BadgeTaskRow,
   BlockEntry,
+  ClaimUpdate,
   Db,
   QueuedRepo,
   ReadmeUpdate,
@@ -123,6 +128,8 @@ async function collect(context: Context): Promise<void> {
     ['badge search failed: ', () => discoveryStage(context, blocklist)],
     ['readme check failed: ', () => readmeStage(context)],
     ['badge issue scan failed: ', () => issueStage(context, blocklist)],
+    // Last: a failing claim check cannot hold anything else back.
+    ['claim check failed: ', () => claimStage(context)],
   ]
   for (const [prefix, stage] of stages) {
     if (context.limited) break
@@ -493,4 +500,35 @@ async function issueStage(context: Context, blocklist: BlockEntry[]): Promise<vo
   ])
   run.removed +=
     (batch[0]?.meta.changes ?? 0) + (batch[1]?.meta.changes ?? 0) + (batch[3]?.meta.changes ?? 0)
+}
+
+/**
+ * Look at the comments and pull request references of a few listed tasks (docs/design.md 6.9), the
+ * longest-unchecked first, in one small request of their own. Only claims are written; a task is
+ * never added, removed or hidden here.
+ */
+async function claimStage(context: Context): Promise<void> {
+  const { db, source, now, notes } = context
+  const targets = await store.claimClaimTargets(
+    db,
+    isoBefore(now, STALE_AFTER_MS),
+    isoBefore(now, BADGE_STALE_AFTER_MS),
+    iso(now),
+    CLAIM_BATCH,
+  )
+  if (targets.length === 0) return
+  const answer = await source.claims(targets)
+  if (answer.rateRemaining < MIN_RATE_REMAINING) context.next.backoff_until = answer.rateResetAt
+
+  const byId = new Map(targets.map((target) => [target.id, target]))
+  const updates: ClaimUpdate[] = []
+  let unreadable = 0
+  for (const { id, issue } of answer.results) {
+    const claim = evaluateClaims(issue, now, byId.get(id)!)
+    // An answer that cannot be understood changes nothing.
+    if (claim === undefined) unreadable += 1
+    else updates.push({ id, claim })
+  }
+  if (unreadable > 0) notes.push(`claims not understood for ${unreadable} task(s)`)
+  if (updates.length > 0) await store.saveClaims(db, updates, iso(now)).run()
 }

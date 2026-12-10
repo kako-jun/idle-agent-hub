@@ -1,6 +1,8 @@
 // Synthetic search nodes (shape of docs/design.md 6.3) and a scriptable source.
 import { PAGE_SIZE, README_PATHS } from '../../src/config.ts'
 import type {
+  ClaimAnswer,
+  ClaimRequest,
   GitHubSource,
   IssuesResult,
   ReadmeRequest,
@@ -156,6 +158,11 @@ export class FakeSource implements GitHubSource {
   scanFor: ((repo: ReadmeRequest) => Record<string, unknown>) | null = null
   scanError: Error | null = null
   scanCalls: ReadmeRequest[][] = []
+  /** The raw claims-query node per issue id; an issue without one is left out of the answer. */
+  claimNodes = new Map<number, unknown>()
+  claimError: Error | null = null
+  claimCalls: ClaimRequest[][] = []
+  claimRate: Partial<ClaimAnswer> = {}
 
   constructor(nodes: unknown[] = []) {
     this.nodes = nodes
@@ -207,6 +214,21 @@ export class FakeSource implements GitHubSource {
     }
   }
 
+  async claims(issues: ClaimRequest[]): Promise<ClaimAnswer> {
+    this.claimCalls.push(issues)
+    if (this.claimError) throw this.claimError
+    return {
+      results: issues.flatMap((issue) =>
+        this.claimNodes.has(issue.id)
+          ? [{ id: issue.id, issue: this.claimNodes.get(issue.id) }]
+          : [],
+      ),
+      rateRemaining: 5000,
+      rateResetAt: '2026-12-09T11:00:00Z',
+      ...this.claimRate,
+    }
+  }
+
   async openIssues(repos: ReadmeRequest[]): Promise<IssuesResult[]> {
     this.scanCalls.push(repos)
     if (this.scanError) throw this.scanError
@@ -220,3 +242,60 @@ export class FakeSource implements GitHubSource {
     })
   }
 }
+
+// ---- Claims (docs/design.md 6.9): the answer of the claims query for one issue.
+
+export const taker = (login: string, type = 'User') => ({ __typename: type, login })
+
+/** A comment under an issue. */
+export const claimComment = (login: string, at: string, body = 'idle-agent-hub: taking this') => ({
+  createdAt: at,
+  body,
+  author: taker(login),
+})
+
+/** A cross-reference from a pull request. */
+export const pullReference = (
+  login: string,
+  at: string,
+  patch: Record<string, unknown> = {},
+  owner = 'example-org',
+  name = 'tool',
+) => ({
+  __typename: 'CrossReferencedEvent',
+  source: {
+    __typename: 'PullRequest',
+    number: 7,
+    state: 'OPEN',
+    createdAt: at,
+    author: taker(login),
+    repository: { name, owner: { login: owner } },
+    ...patch,
+  },
+})
+
+export function claimNode(
+  comments: unknown[] = [],
+  references: unknown[] = [],
+  patch: Record<string, unknown> = {},
+) {
+  return {
+    state: 'OPEN',
+    author: taker('reporter'),
+    comments: { nodes: comments },
+    timelineItems: { nodes: references },
+    ...patch,
+  }
+}
+
+/** The claim fields of a task that nobody has taken. */
+export const NO_CLAIM = {
+  claim_by: null,
+  claim_kind: null,
+  claim_at: null,
+  claim_url: null,
+  claim_more: 0,
+  claim_read_at: null,
+  claim_graph_key: null,
+  claim: null,
+} as const

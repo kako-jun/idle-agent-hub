@@ -80,7 +80,7 @@ export async function runGraphCollector(
 
 /** The stored levels of a graph that may be shown now, or null. */
 export function readGraph(db: Db, key: string, now: Date): Promise<string | null> {
-  return store.visibleGraph(db, key, isoBefore(now, GRAPH_MAX_AGE_MS))
+  return store.visibleGraph(db, key, isoBefore(now, GRAPH_MAX_AGE_MS), now)
 }
 
 /** One square per day, a column per week. Built from the digits and constants only. */

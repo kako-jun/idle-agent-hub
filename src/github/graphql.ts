@@ -1,4 +1,6 @@
 import {
+  CLAIM_MAX_REQUESTS,
+  CLAIM_RESPONSE_MAX_BYTES,
   PAGE_SIZE,
   README_HTML_MAX_BYTES,
   README_MAX_BYTES,
@@ -10,6 +12,8 @@ import { iso, isOwner, isRepoName } from '../text.ts'
 import {
   BADGE_REPOS_QUERY,
   badgeSearchQuery,
+  buildClaimCommentsQuery,
+  buildClaimsQuery,
   buildOpenIssuesQuery,
   buildReadmeQuery,
   buildReadmeSizeQuery,
@@ -18,6 +22,9 @@ import {
 } from './queries.ts'
 import {
   SourceError,
+  type ClaimAnswer,
+  type ClaimRequest,
+  type ClaimResult,
   type GitHubSource,
   type GraphSource,
   type UserGraphs,
@@ -142,6 +149,7 @@ export class GraphQLSource implements GitHubSource, GraphSource {
     query: string,
     variables: Record<string, unknown>,
     tolerate: (error: GraphQLError) => boolean = () => false,
+    maxBytes?: number,
   ): Promise<{ body: Body; headers: Headers }> {
     if (!this.#token) throw this.#error('GITHUB_TOKEN not set')
     // Called as a plain function: Workers reject fetch invoked with another `this`.
@@ -169,8 +177,16 @@ export class GraphQLSource implements GitHubSource, GraphSource {
       )
     }
     try {
-      body = (await response.json()) as Body
-    } catch {
+      if (maxBytes === undefined) {
+        body = (await response.json()) as Body
+      } else {
+        // Comments are third-party text of any length: an answer over the bound is not read.
+        const text = await readBounded(response, maxBytes)
+        if (text === null) throw new ResponseTooLarge('GitHub response is too large')
+        body = JSON.parse(text) as Body
+      }
+    } catch (error) {
+      if (error instanceof SourceError) throw error
       throw this.#error('GitHub response is not valid JSON')
     }
     const errors = Array.isArray(body?.errors) ? body.errors : []
@@ -433,4 +449,153 @@ export class GraphQLSource implements GitHubSource, GraphSource {
       return { repoId, kind: 'found', repository, issues: issues.nodes }
     })
   }
+
+  /**
+   * Comments and pull request references of listed issues (docs/design.md 6.9). One request; when the
+   * answer is over the size bound the issues are asked again in halves, **breadth first** (both halves
+   * of a batch before the halves of either), down to one issue; an issue that is too large alone is
+   * left out and the others are read first. An issue with more comments than the first page holds
+   * gets its older ones (up to CLAIM_COMMENTS_MAX in all) in one more request. All of it together is
+   * at most CLAIM_MAX_REQUESTS requests; what the budget does not reach is left out.
+   *
+   * What was read is kept when a later request fails (with anything but a rate limit, which throws
+   * so that the collector backs off). Only a failure of the very first request throws. With every
+   * request failed or too large, `rateRemaining` stays Infinity: no rate limit was seen, so the
+   * collector does not back off.
+   */
+  async claims(issues: ClaimRequest[]): Promise<ClaimAnswer> {
+    const state: ClaimRun = { left: CLAIM_MAX_REQUESTS, remaining: Infinity, resetAt: '' }
+    const results = await this.#claimBatches(issues, state)
+    await this.#olderComments(issues, results, state)
+    return { results, rateRemaining: state.remaining, rateResetAt: state.resetAt }
+  }
+
+  async #claimBatches(issues: ClaimRequest[], state: ClaimRun): Promise<ClaimResult[]> {
+    const results: ClaimResult[] = []
+    const queue = issues.length > 0 ? [issues] : []
+    let first = true
+    while (queue.length > 0 && state.left > 0) {
+      const batch = queue.shift()!
+      state.left -= 1
+      try {
+        results.push(...(await this.#claimBatch(batch, state)))
+      } catch (error) {
+        if (error instanceof ResponseTooLarge) {
+          // One issue alone that is too large is given up: nothing is written for it, so its old
+          // claim lapses on its own. Otherwise ask about each half, after the other batches.
+          if (batch.length > 1) {
+            const middle = Math.ceil(batch.length / 2)
+            queue.push(batch.slice(0, middle), batch.slice(middle))
+          }
+        } else if (first || (error instanceof SourceError && error.retryAfter)) {
+          throw error
+        }
+        // Any other later failure: go on with what has been read.
+      }
+      first = false
+    }
+    return results
+  }
+
+  /** One claims request (see `claims`); the nodes of the issues that came. */
+  async #claimBatch(issues: ClaimRequest[], state: ClaimRun): Promise<ClaimResult[]> {
+    const variables: Record<string, string | number> = {}
+    issues.forEach((issue, i) => {
+      variables[`o${i}`] = issue.owner
+      variables[`n${i}`] = issue.name
+      variables[`k${i}`] = issue.number
+    })
+    const answer = await this.#claimPost(
+      buildClaimsQuery(issues.length),
+      variables,
+      issues.length,
+      state,
+    )
+    return issues.flatMap((issue, i) => {
+      const node = answer.data[`r${i}`]?.issue
+      return answer.failed.has(`r${i}`) || !node ? [] : [{ id: issue.id, issue: node }]
+    })
+  }
+
+  /** One of the two claim queries, size-bounded; records the rate limit in `state`. */
+  async #claimPost(
+    query: string,
+    variables: Record<string, string | number>,
+    count: number,
+    state: ClaimRun,
+  ): Promise<{ data: Record<string, any>; failed: Set<unknown> }> {
+    // An error under one alias concerns that issue only (it is then left out). A rate limit and
+    // a request that was too much concern everything.
+    const ofOneIssue = (error: GraphQLError) =>
+      !REQUEST_ERRORS.includes(error.type) &&
+      Array.isArray(error.path) &&
+      Array.from({ length: count }, (_, i) => `r${i}`).includes(
+        (error.path as unknown[])[0] as string,
+      )
+    const { body } = await this.#post(query, variables, ofOneIssue, CLAIM_RESPONSE_MAX_BYTES)
+    const rate = body.data?.rateLimit
+    if (typeof rate?.remaining !== 'number' || Number.isNaN(Date.parse(rate.resetAt))) {
+      throw this.#error('GitHub claims response has an unexpected shape')
+    }
+    if (rate.remaining < state.remaining) {
+      state.remaining = rate.remaining
+      state.resetAt = iso(new Date(rate.resetAt))
+    }
+    return {
+      data: body.data!,
+      failed: new Set((body.errors ?? []).map((error) => (error.path as unknown[])[0])),
+    }
+  }
+
+  /** Add the older comments to the issues that have more than the first page held. */
+  async #olderComments(
+    issues: ClaimRequest[],
+    results: ClaimResult[],
+    state: ClaimRun,
+  ): Promise<void> {
+    const wanted = results.flatMap((result) => {
+      const request = issues.find((issue) => issue.id === result.id)
+      const comments = (result.issue as any)?.comments
+      const cursor = comments?.pageInfo?.startCursor
+      const more =
+        request &&
+        Array.isArray(comments?.nodes) &&
+        comments.pageInfo?.hasPreviousPage === true &&
+        typeof cursor === 'string'
+      return more ? [{ request, comments, cursor }] : []
+    })
+    if (wanted.length === 0 || state.left <= 0) return
+    state.left -= 1
+    const variables: Record<string, string | number> = {}
+    wanted.forEach(({ request, cursor }, i) => {
+      variables[`o${i}`] = request.owner
+      variables[`n${i}`] = request.name
+      variables[`k${i}`] = request.number
+      variables[`c${i}`] = cursor
+    })
+    let answer: { data: Record<string, any>; failed: Set<unknown> }
+    try {
+      answer = await this.#claimPost(
+        buildClaimCommentsQuery(wanted.length),
+        variables,
+        wanted.length,
+        state,
+      )
+    } catch (error) {
+      // Too large, or any failure but a rate limit: those issues keep only their newest comments.
+      if (error instanceof SourceError && !error.retryAfter) return
+      throw error
+    }
+    wanted.forEach(({ comments }, i) => {
+      const older = answer.data[`r${i}`]?.issue?.comments?.nodes
+      if (!answer.failed.has(`r${i}`) && Array.isArray(older)) {
+        comments.nodes = [...older, ...comments.nodes]
+      }
+    })
+  }
 }
+
+type ClaimRun = { left: number; remaining: number; resetAt: string }
+
+/** The answer was longer than the bound and was not read. */
+class ResponseTooLarge extends SourceError {}

@@ -11,6 +11,8 @@ import { SourceError } from '../src/github/source.ts'
 import worker from '../src/index.ts'
 import {
   BADGE_README,
+  claimComment,
+  claimNode,
   FakeSource,
   issue,
   found,
@@ -986,6 +988,9 @@ test('a run stays within 50 D1 statements with every stage busy', async () => {
     },
   }
   const source = badgeAndLabel()
+  // The claim stage writes too: every listed task has a claim.
+  for (let id = 1; id < 400; id++)
+    source.claimNodes.set(id, claimNode([claimComment('alice', '2026-12-08T00:00:00Z')]))
   source.badgeRepos = Array.from({ length: 50 }, (_, i) => repository(i + 10, `r${i}`))
   source.readmeFor = (repo) =>
     repo.id === 10 ? { kind: 'gone' } : repo.id === 11 ? { kind: 'missing' } : found(BADGE_README)

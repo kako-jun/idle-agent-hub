@@ -98,6 +98,50 @@ function activity(task: VisibleTask): Html | '' {
   </figure>`
 }
 
+/**
+ * Someone has taken this task (docs/design.md 6.9): who, since when, a plain sentence, and their own
+ * track record. The login is validated text from GitHub; the link is built from it, never copied.
+ */
+function claimBlock(task: VisibleTask, now: Date): Html {
+  const claim = task.claim!
+  const profile = `https://github.com/${claim.by}`
+  const who = html`<a href="${profile}" target="_blank" rel="noopener noreferrer nofollow ugc"
+    >@${claim.by}${newTabEn}</a
+  >`
+  const line =
+    claim.kind === 'pr'
+      ? html`${
+          claim.url
+            ? html`<a href="${claim.url}" target="_blank" rel="noopener noreferrer nofollow ugc"
+                >Pull request${newTabEn}</a
+              >`
+            : 'Pull request'
+        }
+        by ${who} · opened ${ago(claim.at, now)}`
+      : html`Taken by ${who} · ${ago(claim.at, now)}`
+  const more = claim.more > 0 ? html` · +${claim.more} more` : ''
+  const graph = task.claim_graph_key
+    ? html`<figure class="activity">
+        <picture>
+          <source media="(max-width: 599px)" srcset="/graph/${task.claim_graph_key}.svg?weeks=26" />
+          <img
+            src="/graph/${task.claim_graph_key}.svg"
+            alt="Contribution graph of ${claim.by}"
+            loading="lazy"
+          />
+        </picture>
+        <figcaption class="activity-label">${claim.by}'s activity</figcaption>
+      </figure>`
+    : ''
+  return html`<div class="claim">
+    <p class="claim-line">${line}${more}</p>
+    <p class="claim-note">
+      ${claim.by} is already on this. Take it only if you coordinate with them.
+    </p>
+    ${graph}
+  </div>`
+}
+
 const SIZE_WORD = { small: 'Small', medium: 'Medium', large: 'Large' } as const
 const SIZE_DOTS = { small: 1, medium: 2, large: 3 } as const
 const SIZE_NOTE = 'a rough guess from the issue text'
@@ -131,9 +175,8 @@ function taskItem(task: VisibleTask, now: Date): Html {
     MASCOTS.find((candidate) => candidate.id === task.badge) ??
     MASCOTS.find((candidate) => candidate.id === 'mint')!
 
-  // #28 (a task someone has taken) will show its line in .task-main between the facts and the
-  // graph. Nothing is rendered for it yet.
-  return html`<li class="task">
+  const claimed = task.claim !== null
+  return html`<li class="task${claimed ? ' claimed' : ''}">
     <img
       class="task-mascot"
       src="${mascotPath(mascot.id)}"
@@ -163,11 +206,21 @@ function taskItem(task: VisibleTask, now: Date): Html {
           >${shortCount(task.comment_count)}</span
         ><span>${when}</span>
       </p>
-      ${task.comment_count === 0 ? html`<p class="alone">No one else is on this yet.</p>` : ''}
-      ${activity(task)}
+      ${
+        task.comment_count === 0 && !claimed
+          ? html`<p class="alone">No one else is on this yet.</p>`
+          : ''
+      }
+      ${claimed ? claimBlock(task, now) : ''} ${activity(task)}
       <p class="issue-url nojs">${url}</p>
       <div class="actions">
-        <button type="button" class="primary" data-url="${url}" data-task="${reference}" hidden>
+        <button
+          type="button"
+          class="${claimed ? 'secondary' : 'primary'}"
+          data-url="${url}"
+          data-task="${reference}"
+          hidden
+        >
           Copy instruction
         </button>
         <a class="text-link" href="${url}" target="_blank" rel="noopener noreferrer nofollow ugc"

@@ -34,6 +34,14 @@ export type IssuesResult = { repoId: number } & (
   | { kind: 'error' }
 )
 
+/** A listed issue to ask about, by its address (the answer is matched by `id`, the issue's databaseId). */
+export type ClaimRequest = { id: number; owner: string; name: string; number: number }
+
+/** `issue` is the raw node of the claims query; docs/design.md 6.9. */
+export type ClaimResult = { id: number; issue: unknown }
+
+export type ClaimAnswer = { results: ClaimResult[]; rateRemaining: number; rateResetAt: string }
+
 export type UserGraphs = {
   /** Per login: one digit 0-4 per day from a Sunday, or null when there is no data. */
   levels: Record<string, string | null>
@@ -55,6 +63,11 @@ export interface GitHubSource {
   readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]>
   renderedReadme(owner: string, name: string): Promise<RenderedReadme>
   openIssues(repos: ReadmeRequest[]): Promise<IssuesResult[]>
+  /**
+   * Comments and pull request references of listed issues, in one request. An issue that cannot be
+   * read (an error under it, not found) is left out of the results.
+   */
+  claims(issues: ClaimRequest[]): Promise<ClaimAnswer>
 }
 
 export class SourceError extends Error {

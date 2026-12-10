@@ -11,7 +11,16 @@ import { graphSvg } from '../src/graphs.ts'
 import { homePage } from '../src/render/home.ts'
 import { buildOpenIssuesQuery, SEARCH_TASKS_QUERY } from '../src/github/queries.ts'
 import { countItems, estimateSize } from '../src/size.ts'
-import { BADGE_README, FakeSource, found, issue, LABEL, labeled, ORIGIN } from './helpers/data.ts'
+import {
+  BADGE_README,
+  FakeSource,
+  found,
+  issue,
+  LABEL,
+  labeled,
+  NO_CLAIM,
+  ORIGIN,
+} from './helpers/data.ts'
 import { createTestDb } from './helpers/sqlite-d1.ts'
 
 const MINUTE = 60 * 1000
@@ -341,6 +350,7 @@ function task(patch: Partial<VisibleTask>): VisibleTask {
     primary_language: null,
     badge: null,
     graph_key: null,
+    ...NO_CLAIM,
     ...patch,
   }
 }

@@ -1,14 +1,29 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { hasClaimLine } from '../src/claims.ts'
+import { CLAIM_MARKER } from '../src/config.ts'
 import { buildInstruction, INSTRUCTION_TEMPLATE, publicTemplate } from '../src/instruction.ts'
 import { ORIGIN } from './helpers/data.ts'
 
-test('the template equals the text in docs/design.md section 8', () => {
+test('the template equals the text in docs/design.md section 8, character for character', () => {
   const doc = readFileSync(new URL('../docs/design.md', import.meta.url), 'utf8')
   const section = doc.slice(doc.indexOf('## 8. The instruction text'))
-  const specified = section.match(/```text\n([\s\S]*?)\n```/)?.[1]
+  const blocks = [
+    ...section.slice(0, section.indexOf('\n## 9.')).matchAll(/```text\n([\s\S]*?)\n```/g),
+  ]
+  // Exactly one specification block in section 8.
+  assert.equal(blocks.length, 1)
+  const specified = blocks[0]![1]!
+  assert.ok(specified.length > 1000)
+  // Line by line first, so that a failure names the line; then the whole text.
+  const have = INSTRUCTION_TEMPLATE.split('\n')
+  const want = specified.split('\n')
+  for (let i = 0; i < Math.max(have.length, want.length); i++) {
+    assert.equal(have[i], want[i], `line ${i + 1} differs`)
+  }
   assert.equal(INSTRUCTION_TEMPLATE, specified)
+  assert.equal(INSTRUCTION_TEMPLATE.length, specified.length)
 })
 
 test('output equals the template with origin and URL filled', () => {
@@ -62,6 +77,37 @@ test('rule 3: a sandbox gets only the network settings it needs, never credentia
     'needs network or proxy settings, pass in only what is needed, never credentials or tokens;',
     'if that is not possible, stop and tell me; do not run it outside the sandbox without my yes.',
   )
+})
+
+test("rule 2: stop at someone else's claim, and claim by one comment line after my yes", () => {
+  assertRule(
+    2,
+    "Also stop and tell me if someone other than the issue's author has already taken it:",
+    'a comment of theirs on the issue that is exactly the line "idle-agent-hub: taking this" and is less than 7 days old,',
+    'or an open pull request of theirs that refers to the issue.',
+    'If nothing stops you, ask me whether you should start.',
+    'Once I say yes, and before you start the work, post one comment on the issue, from my own GitHub account,',
+    'that is exactly the line "idle-agent-hub: taking this" and nothing else;',
+    'That comment is the only public action allowed before rule 7.',
+  )
+  // Rule 7 keeps its ban and names the one exception.
+  assertRule(
+    7,
+    'Do not fork, push, comment or open the pull request until I explicitly say yes.',
+    'The one exception is the claim comment of rule 2, which my yes to starting covers.',
+  )
+})
+
+test('the claim line in the instruction is the line that the collector looks for', () => {
+  assert.ok(INSTRUCTION_TEMPLATE.includes(`"${CLAIM_MARKER}"`))
+  assert.ok(hasClaimLine(CLAIM_MARKER))
+})
+
+test('no login or text of a claim can enter an instruction', () => {
+  const text = buildInstruction('example-org', 'tool', 12, ORIGIN)
+  assert.equal(buildInstruction.length, 4)
+  assert.equal(text, buildInstruction('example-org', 'tool', 12, ORIGIN))
+  assert.ok(!/@[a-z]/.test(text))
 })
 
 test('rule 5: without a documented procedure, use only check commands from config or CI', () => {
