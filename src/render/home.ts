@@ -193,7 +193,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
     'It lists my open, unassigned issues on the site. Do not push before I say yes.',
   ].join('\n')
   const mergePrompt = [
-    'Review this pull request for me: {PR_URL}',
+    'Review this pull request for me: <pull request URL>',
     '',
     '1. Read the whole diff. Say what it changes and whether it matches the issue it answers.',
     '2. In a new, fresh clone, check out the branch and run the checks the project documents',
@@ -235,7 +235,9 @@ export function homePage({ tasks, lastRun, siteOrigin, now }: HomeData): Html {
               ASK_ALT,
               html`Maintainers: add the label <code>${LABEL}</code> to an open issue, or put a badge
                 in your README to list your own open, unassigned issues.`,
-              html`<pre>${askLabelPrompt}</pre>
+              html`<p class="option">Option 1: label an issue</p>
+                <pre>${askLabelPrompt}</pre>
+                <p class="option">Option 2: put the badge in your README</p>
                 <pre>${askBadgePrompt}</pre>`,
             )}
             ${flowCard(

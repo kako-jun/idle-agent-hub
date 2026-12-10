@@ -150,6 +150,11 @@ footer {
   margin: 0 auto;
 }
 
+.flow .option {
+  margin: 8px 0 0;
+  font-weight: 600;
+}
+
 .flow h3 {
   margin: 8px 0 4px;
 }

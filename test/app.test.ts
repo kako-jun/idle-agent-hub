@@ -573,4 +573,20 @@ test('/ shows How it works as three picture cards with closed prompt examples', 
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8')
   assert.match(css, /\.hero-art h1 \{[^}]*position: absolute/)
   assert.ok(!/\.hero-art h1 \{[^}]*position: static/.test(css))
+  // Details of the cards: placeholders, headings and wording.
+  const take = cards[1]!.match(/<pre id="instruction-template">([\s\S]*?)<\/pre>/)![1]!
+  assert.ok(take.includes('{ISSUE_URL}'))
+  assert.ok(cards[0]!.includes('Option 1: label an issue'))
+  assert.ok(cards[0]!.includes('Option 2: put the badge in your README'))
+  const merge = unescape(cards[2]!.match(/<pre>([\s\S]*?)<\/pre>/)![1]!)
+  assert.ok(merge.includes('<pull request URL>'))
+  assert.ok(!merge.includes('{PR_URL}'))
+  const rest = merge.replace('Do not merge, approve', '')
+  assert.ok(!/\b(merge|approve)\b/i.test(rest.replace(/Nothing is merged/g, '')))
+  const nojs = unescape(html.match(/<p class="nojs">([\s\S]*?)<\/p>/)![1]!).replace(/\s+/g, ' ')
+  assert.ok(nojs.includes('"Prompt example" in 2 TAKE'))
+  assert.ok(
+    cards[1]!.includes('<h3>2 TAKE</h3>') &&
+      cards[1]!.includes('<summary>Prompt example</summary>'),
+  )
 })
