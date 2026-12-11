@@ -111,7 +111,7 @@ mint takes.
    **Order matters:** deploy the code first and `listVisibleTasks` selects columns that do not
    exist yet, so the page, the JSON and the collector (its writes use the new columns) all fail until the migration is applied. Always run
    `npx wrangler d1 migrations apply idle-agent-hub --remote` first (0002 adds `excerpt` and
-   `size_estimate`; 0003 adds the claim columns, #28). Rollback: going back to older code is safe with the migration applied, because
+   `size_estimate`; 0003 adds the claim columns, #28; 0004 adds the AI policy columns to `repos`, #5; not applied to production yet). **Deploy order for 0004: migrate first, then merge.** **After 0004 the page is empty for a while**, by design: a repository is listed only after its policy has been read, 3 repositories per 10-minute run (a few hours for the first dozens). Rollback: going back to older code is safe with the migration applied, because
    the new columns are nullable and older code ignores them; no `DROP COLUMN` is needed.
    Preview branch builds are switched off in the dashboard (Settings, Builds, "Preview branch
    builds", turned off by kako-jun 2026-12-09), so a pull request gets no Workers Builds check;

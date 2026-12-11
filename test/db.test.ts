@@ -10,7 +10,8 @@ function addRepo(db: SqliteD1, id: number, owner = 'Example-Org', name = `Repo${
   db.raw
     .prepare(
       `INSERT INTO repos (id, owner, name, owner_lc, name_lc, readme_state, readme_checked_at,
-                          added_at) VALUES (?, ?, ?, ?, ?, 'ok', '2026-12-09T11:00:00Z', 'x')`,
+                          added_at, policy_state, policy_checked_at, policy_ok)
+       VALUES (?, ?, ?, ?, ?, 'ok', '2026-12-09T11:00:00Z', 'x', 'unstated', '2026-12-09T11:00:00Z', 1)`,
     )
     .run(id, owner, name, owner.toLowerCase(), name.toLowerCase())
 }

@@ -20,6 +20,7 @@ import type {
   BlockEntry,
   ClaimUpdate,
   Db,
+  PolicyUpdate,
   QueuedRepo,
   ReadmeUpdate,
   RepoRow,
@@ -42,6 +43,7 @@ import {
   mentionsSite,
   repoRow,
 } from './markers.ts'
+import { judgePolicy, POLICY_PATHS } from './policy.ts'
 import { iso, isoBefore } from './text.ts'
 
 export type CollectorOptions = { siteOrigin?: string; readmeTtlMinutes?: number }
@@ -387,7 +389,87 @@ async function judgeReadme(
   }
 }
 
-/** Check one batch of READMEs: opt-out and badge. */
+/**
+ * Read the AI contribution policy files of the repositories whose README is being read (docs/design.md
+ * 6.10): the same turn and the same D1 statement, so the budget does not change. Every repository
+ * asked about counts as a failure until an answer says otherwise, so that a read that did not
+ * happen never leaves an old verdict trusted. null: nothing was asked (GitHub asked us to stop).
+ */
+async function readPolicies(
+  context: Context,
+  repos: QueuedRepo[],
+): Promise<Map<number, PolicyUpdate> | null> {
+  const { source, notes } = context
+  if (repos.length === 0 || context.limited) return null
+  const failure = (repo: QueuedRepo): PolicyUpdate => ({
+    id: repo.id,
+    state: null,
+    quote: null,
+    path: null,
+    line: null,
+    clear: 0,
+  })
+  const updates = new Map(repos.map((repo) => [repo.id, failure(repo)]))
+  let results
+  try {
+    results = await ask(context, 'policy check failed for ', repos, (some) =>
+      source.policyFiles(some),
+    )
+  } catch (error) {
+    if (!(error instanceof SourceError)) throw error
+    notes.push(`policy check failed: ${error.message}`)
+    if (error.retryAfter) backOff(context, error.retryAfter)
+    return updates
+  }
+  noteFailed(notes, 'policy check failed for ', repos, results)
+  for (const result of results) {
+    const repo = repos.find((candidate) => candidate.id === result.repoId)
+    if (!repo) continue
+    // A repository that is gone is left to the README check, which deletes it.
+    if (result.kind === 'gone') updates.delete(repo.id)
+    // An answer with no file in it, for a repository that refused AI, is not believed.
+    const empty = result.kind === 'missing' && repo.policy_state !== 'prohibited'
+    if (result.kind !== 'found' && !empty) continue
+    const files = result.kind === 'found' ? result.files : []
+    const verdict = judgePolicy(files)
+    // Cut short by a limit, and no refusal in what was read: it cannot be judged. That is a failed read
+    // (a new repository stays unlisted, a known one reads "not checked"), and it never lifts a refusal.
+    if (verdict.truncated) {
+      notes.push(`policy text too large to judge for ${fullName(repo)}`)
+      continue
+    }
+    if (repo.policy_state === 'prohibited' && verdict.state !== 'prohibited') {
+      // A refusal is lifted only by a read that sees the file that carried it, or by two reads in a row
+      // that find none: a partial answer (a file that did not come back) must not do it.
+      const carried =
+        repo.policy_path != null && files.some((file) => file.path === repo.policy_path)
+      const clear = (repo.policy_clear ?? 0) + 1
+      if (!carried && clear < 2) {
+        updates.set(repo.id, {
+          id: repo.id,
+          state: 'prohibited',
+          quote: repo.policy_quote ?? null,
+          path: repo.policy_path ?? null,
+          line: repo.policy_line ?? null,
+          clear,
+        })
+        continue
+      }
+    }
+    const known = (POLICY_PATHS as readonly string[]).includes(verdict.path ?? '')
+    updates.set(repo.id, {
+      id: repo.id,
+      state: verdict.state,
+      quote: verdict.quote,
+      path: known ? verdict.path : null,
+      line: verdict.line,
+      clear: 0,
+    })
+  }
+  return updates
+}
+
+/** Check one batch of READMEs: opt-out and badge (and the AI policy files of the same repositories). */
 async function readmeStage(context: Context): Promise<void> {
   const { db, source, now, run, notes } = context
   const repos = await store.claimReadmeRepos(
@@ -401,6 +483,10 @@ async function readmeStage(context: Context): Promise<void> {
     source.readmes(some),
   )
   noteFailed(notes, 'readme check failed for ', repos, results)
+  const policies = await readPolicies(
+    context,
+    repos.filter((repo) => !results.some((r) => r.repoId === repo.id && r.kind === 'gone')),
+  )
 
   const updates: ReadmeUpdate[] = []
   const gone: number[] = []
@@ -425,7 +511,7 @@ async function readmeStage(context: Context): Promise<void> {
   const batch = await db.batch([
     ...store.deleteRepos(db, gone),
     ...store.unlistBadge(db, noBadge),
-    store.setReadmeStates(db, updates, iso(now)),
+    store.setReadmeStates(db, updates, policies ? [...policies.values()] : [], iso(now)),
   ])
   run.removed += (batch[0]?.meta.changes ?? 0) + (batch[2]?.meta.changes ?? 0)
 }

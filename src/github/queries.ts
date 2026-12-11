@@ -65,23 +65,26 @@ function aliasedQuery(operation: string, count: number, fields: (i: number) => s
   return `query ${operation}(${variables}) {\n${repositories}\n}`
 }
 
-const blobFields = (paths: readonly string[]) =>
+const blobFields = (all: readonly string[], paths: readonly string[]) =>
   [
     '    databaseId',
-    ...README_PATHS.flatMap((path, i) =>
+    ...all.flatMap((path, i) =>
       paths.includes(path) ? [`    p${i}: object(expression: "HEAD:${path}") { ...B }`] : [],
     ),
   ].join('\n')
 
 /** First step: which README files exist and how large they are, without their text. */
-export function buildReadmeSizeQuery(count: number): string {
-  return `${aliasedQuery('ReadmeSizes', count, () => blobFields(README_PATHS))}
+export function buildReadmeSizeQuery(count: number, all: readonly string[] = README_PATHS): string {
+  return `${aliasedQuery('ReadmeSizes', count, () => blobFields(all, all))}
 fragment B on Blob { byteSize isTruncated isBinary }`
 }
 
 /** Second step: the text of the files named for each repository. */
-export function buildReadmeQuery(paths: (readonly string[])[]): string {
-  return `${aliasedQuery('Readmes', paths.length, (i) => blobFields(paths[i]!))}
+export function buildReadmeQuery(
+  paths: (readonly string[])[],
+  all: readonly string[] = README_PATHS,
+): string {
+  return `${aliasedQuery('Readmes', paths.length, (i) => blobFields(all, paths[i]!))}
 fragment B on Blob { byteSize isTruncated isBinary text }`
 }
 

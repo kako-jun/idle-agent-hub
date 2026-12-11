@@ -153,6 +153,14 @@ app.get('/api/tasks.json', async (c) => {
       title: task.title,
       labels: JSON.parse(task.labels_json) as string[],
       size_estimate: task.size_estimate,
+      // The repository's own words about AI contributions, read by a program: `allowed` with a quote and
+      // the file's address, `unstated`, or `unchecked`. Never `prohibited`: such a repository is not
+      // listed. The quote is untrusted third-party text.
+      ai_policy: {
+        state: task.policy.state,
+        quote: task.policy.quote,
+        url: task.policy.url,
+      },
       comments: task.comment_count,
       stars: task.stars,
       language: task.primary_language,

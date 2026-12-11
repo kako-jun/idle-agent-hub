@@ -22,7 +22,7 @@ import {
   ownIssue,
   repository,
 } from './helpers/data.ts'
-import { createTestDb, type SqliteD1 } from './helpers/sqlite-d1.ts'
+import { createTestDb, markPoliciesRead, type SqliteD1 } from './helpers/sqlite-d1.ts'
 
 const START = Date.parse('2026-12-09T00:00:00Z')
 const MINUTE = 60 * 1000
@@ -62,7 +62,7 @@ const EXPECTED_A_LABEL = [
   'example-org/tool#2',
   'example-org/tool#5',
   'example-org/tool#8',
-  ...user('quiet', 1),
+  // user/quiet refuses AI contributions in scenario a (fixtures/scenario-a.json): not listed.
   ...user('badge', 1),
   ...user('bare', 1),
   ...user('sample-mint', 1),
@@ -163,10 +163,22 @@ test('scenario b: closed, unlabelled and no-longer-badged tasks go; labelled one
     ...user('open-house', 1),
   ]
   const now = at(110 * MINUTE)
+  // Scenario b also changes policies: quiet now welcomes AI (listed), sample-mint refuses (taken off),
+  // and the policy read of example-org/tool fails (still listed, but "not checked").
+  const policyChanged = [...user('quiet', 1)]
   assert.deepEqual(
     await visible(db, now),
-    EXPECTED_A.filter((task) => !gone.includes(task)),
+    [
+      ...EXPECTED_A.filter((task) => !gone.includes(task) && !task.includes('sample-mint')),
+      ...policyChanged,
+    ].sort(),
   )
+  const states = Object.fromEntries(
+    (await listVisibleTasks(db, now)).map((t) => [`${t.owner}/${t.name}`, t.policy.state]),
+  )
+  assert.equal(states['example-org/tool'], 'unchecked')
+  assert.equal(states['example-user/quiet'], 'allowed')
+  assert.equal(states['example-user/bare'], 'allowed')
   // The opt-out added to the badge README takes the badge mark, not the labelled task.
   const badge = (await listVisibleTasks(db, now)).find((t) => t.name === 'badge')
   assert.equal(badge?.listed_by, 'label')
@@ -227,6 +239,12 @@ test('a result GitHub cannot give is skipped: later issues stay, nothing is remo
   source.searchPage = (after, first) => github.searchPage(after, first)
 
   for (let i = 1; i <= 4; i++) await runCollector(db, source, at(i * 10 * MINUTE))
+  markPoliciesRead(
+    db,
+    at(40 * MINUTE)
+      .toISOString()
+      .replace(/\.\d{3}Z$/, 'Z'),
+  )
   assert.equal(state(db).cursor, undefined)
   const others = nodes.map((_, i) => i + 1).filter((id) => id !== 31)
   assert.deepEqual(taskIds(db), [...others, 900])
@@ -420,7 +438,8 @@ test('SourceError on the README stage keeps page rows; labelled tasks need no RE
   assert.match(run.detail, /^readme check failed: .*429/)
   assert.equal(state(db).backoff_until, '2026-12-09T01:00:00Z')
   assert.deepEqual(rows(db, 'SELECT readme_state FROM repos'), [{ readme_state: 'unchecked' }])
-  assert.deepEqual(await visible(db, at(0)), ['example-org/tool#1'])
+  // The policy was not read either (the run backs off), so nothing is listed yet.
+  assert.deepEqual(await visible(db, at(0)), [])
 })
 
 test('rateRemaining below 200 backs off to rateResetAt after processing the page', async () => {

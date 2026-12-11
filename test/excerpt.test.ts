@@ -19,6 +19,7 @@ import {
   LABEL,
   labeled,
   NO_CLAIM,
+  NO_POLICY,
   ORIGIN,
 } from './helpers/data.ts'
 import { createTestDb } from './helpers/sqlite-d1.ts'
@@ -351,6 +352,7 @@ function task(patch: Partial<VisibleTask>): VisibleTask {
     badge: null,
     graph_key: null,
     ...NO_CLAIM,
+    ...NO_POLICY,
     ...patch,
   }
 }

@@ -4,10 +4,12 @@ import {
   PAGE_SIZE,
   README_HTML_MAX_BYTES,
   README_MAX_BYTES,
+  POLICY_MAX_BYTES,
   README_PATHS,
   REPO_PAGE_SIZE,
   SEARCH_QUERY,
 } from '../config.ts'
+import { POLICY_PATHS } from '../policy.ts'
 import { iso, isOwner, isRepoName } from '../text.ts'
 import {
   BADGE_REPOS_QUERY,
@@ -31,6 +33,7 @@ import {
   type ReadmeRequest,
   type RenderedReadme,
   type IssuesResult,
+  type PolicyResult,
   type ReadmeResult,
   type RepoPage,
   type SearchPage,
@@ -119,16 +122,16 @@ async function readBounded(response: Response, max: number): Promise<string | nu
 }
 
 /** The blobs among the README paths of one repository answer. */
-const blobsOf = (data: Record<string, any>) =>
-  README_PATHS.flatMap((path, p) => {
+const blobsOf = (data: Record<string, any>, all: readonly string[] = README_PATHS) =>
+  all.flatMap((path, p) => {
     const blob = data[`p${p}`]
     // A directory with a README name comes back as an empty object: not a blob.
     return typeof blob?.byteSize === 'number' ? [{ path, blob }] : []
   })
 
-const unreadable = (blobs: { blob: any }[]) =>
+const unreadable = (blobs: { blob: any }[], maxBytes = README_MAX_BYTES) =>
   blobs.some(({ blob }) => blob.isTruncated || blob.isBinary) ||
-  blobs.reduce((sum, { blob }) => sum + blob.byteSize, 0) > README_MAX_BYTES
+  blobs.reduce((sum, { blob }) => sum + blob.byteSize, 0) > maxBytes
 
 export class GraphQLSource implements GitHubSource, GraphSource {
   readonly #token: string
@@ -397,8 +400,20 @@ export class GraphQLSource implements GitHubSource, GraphSource {
 
   /** Two requests, so that the text of an oversized README is never downloaded. */
   async readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]> {
+    return this.#files(repos, README_PATHS, README_MAX_BYTES)
+  }
+
+  async policyFiles(repos: ReadmeRequest[]): Promise<PolicyResult[]> {
+    return this.#files(repos, POLICY_PATHS, POLICY_MAX_BYTES)
+  }
+
+  async #files(
+    repos: ReadmeRequest[],
+    all: readonly string[],
+    maxBytes: number,
+  ): Promise<ReadmeResult[]> {
     if (repos.length === 0) return []
-    const sizes = await this.#perRepository(repos, buildReadmeSizeQuery(repos.length))
+    const sizes = await this.#perRepository(repos, buildReadmeSizeQuery(repos.length, all))
     const results: ReadmeResult[] = []
     const wanted: { repo: ReadmeRequest; paths: string[] }[] = []
     for (const { repoId, kind, data } of sizes) {
@@ -406,9 +421,9 @@ export class GraphQLSource implements GitHubSource, GraphSource {
         results.push({ repoId, kind })
         continue
       }
-      const blobs = blobsOf(data!)
+      const blobs = blobsOf(data!, all)
       if (blobs.length === 0) results.push({ repoId, kind: 'missing' })
-      else if (unreadable(blobs)) results.push({ repoId, kind: 'too_large' })
+      else if (unreadable(blobs, maxBytes)) results.push({ repoId, kind: 'too_large' })
       else {
         const repo = repos.find((candidate) => candidate.id === repoId)!
         wanted.push({ repo, paths: blobs.map(({ path }) => path) })
@@ -418,18 +433,21 @@ export class GraphQLSource implements GitHubSource, GraphSource {
 
     const answers = await this.#perRepository(
       wanted.map(({ repo }) => repo),
-      buildReadmeQuery(wanted.map(({ paths }) => paths)),
+      buildReadmeQuery(
+        wanted.map(({ paths }) => paths),
+        all,
+      ),
     )
     for (const { repoId, kind, data } of answers) {
       if (kind !== 'ok') {
         results.push({ repoId, kind })
         continue
       }
-      const blobs = blobsOf(data!)
+      const blobs = blobsOf(data!, all)
       const paths = wanted.find(({ repo }) => repo.id === repoId)!.paths
       // Changed between the two requests: nothing is known now.
       if (blobs.length !== paths.length) continue
-      if (unreadable(blobs) || blobs.some(({ blob }) => typeof blob.text !== 'string')) {
+      if (unreadable(blobs, maxBytes) || blobs.some(({ blob }) => typeof blob.text !== 'string')) {
         results.push({ repoId, kind: 'too_large' })
       } else {
         const files = blobs.map(({ path, blob }) => ({ path, text: blob.text as string }))

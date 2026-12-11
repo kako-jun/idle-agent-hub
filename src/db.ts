@@ -5,6 +5,8 @@ import {
   CLAIM_VALID_MS,
   GRAPH_MAX_AGE_MS,
   MAX_TASKS_PER_REPO,
+  POLICY_HIDE_AFTER_MS,
+  POLICY_MAX_AGE_MS,
   PURGE_AFTER_MS,
   README_MAX_AGE_MS,
   STALE_AFTER_MS,
@@ -12,6 +14,7 @@ import {
 } from './config.ts'
 import { activeClaim, type Claim, type ClaimColumns } from './claims.ts'
 import type { Badge } from './mascots.ts'
+import { policyUrl, type PolicyState } from './policy.ts'
 import type { SizeEstimate } from './size.ts'
 import { isoBefore } from './text.ts'
 
@@ -66,6 +69,17 @@ export type TaskRow = BadgeTaskRow & {
 
 export type ListedBy = 'label' | 'badge'
 
+/**
+ * What the card says about contributions made with AI (docs/design.md 6.10). `prohibited` is never
+ * here: such a repository is not listed. `unchecked`: the last read failed or is old, so nothing is
+ * claimed. The quote is third-party text and the url is built from a known path, never copied.
+ */
+export type PolicyShown = {
+  state: 'allowed' | 'unstated' | 'unchecked'
+  quote: string | null
+  url: string | null
+}
+
 export type VisibleTask = BadgeTaskRow &
   ClaimColumns & {
     listed_by: ListedBy
@@ -82,7 +96,16 @@ export type VisibleTask = BadgeTaskRow &
     claim_graph_key: string | null
     /** The claim that holds now (decided at display time), or null: the task is free. */
     claim: Claim | null
+    policy: PolicyShown
   }
+
+type PolicyColumns = {
+  policy_raw: Exclude<PolicyState, 'prohibited'>
+  policy_fresh: number
+  policy_quote: string | null
+  policy_path: string | null
+  policy_line: number | null
+}
 
 export type BlockEntry = { kind: 'owner' | 'repo' | 'issue'; value: string }
 
@@ -149,11 +172,14 @@ function capClaims<T extends { id: number; claim: Claim | null; claim_graph_key:
 export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]> {
   const graphSince = isoBefore(now, GRAPH_MAX_AGE_MS)
   const readmeSince = isoBefore(now, README_MAX_AGE_MS)
+  const policySince = isoBefore(now, POLICY_MAX_AGE_MS)
+  const policyHideSince = isoBefore(now, POLICY_HIDE_AFTER_MS)
   const { results } = await db
     .prepare(
       `SELECT id, repo_id, number, title, labels_json, comment_count, issue_created_at,
               issue_updated_at, excerpt, size_estimate, owner, name, stars, primary_language, badge, graph_key,
               claim_graph_key, claim_by, claim_kind, claim_at, claim_url, claim_more, claim_read_at,
+              policy_raw, policy_fresh, policy_quote, policy_path, policy_line,
               CASE WHEN by_label THEN 'label' ELSE 'badge' END AS listed_by,
               CASE WHEN by_label THEN marked_at END AS marked_at
        FROM (
@@ -169,7 +195,10 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
                     AND r.readme_state = 'ok' AND r.badge IS NOT NULL AND r.is_fork = 0
                     AND COALESCE(r.readme_checked_at >= ?, 0) AS by_badge,
                   CASE WHEN r.readme_state = 'ok' AND r.is_fork = 0 AND r.readme_checked_at >= ?
-                       THEN r.badge END AS badge
+                       THEN r.badge END AS badge,
+                  r.policy_state AS policy_raw, r.policy_quote, r.policy_path, r.policy_line,
+                  COALESCE(r.policy_ok = 1 AND r.policy_checked_at >= ?, 0) AS policy_fresh,
+                  r.policy_checked_at AS policy_seen_at
            FROM tasks t JOIN repos r ON r.id = t.repo_id
            LEFT JOIN graphs g ON g.key = ${GRAPH_KEY}
              AND g.levels IS NOT NULL AND g.fetched_at >= ?
@@ -177,7 +206,9 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
              AND g2.levels IS NOT NULL AND g2.fetched_at >= ?
            WHERE NOT ${BLOCKED}
          ) v
-         WHERE v.by_label OR v.by_badge
+         -- Fail closed: a repository that has never been read, or that refuses AI, is not listed.
+         WHERE (v.by_label OR v.by_badge) AND v.policy_raw IN ('allowed', 'unstated')
+           AND v.policy_seen_at >= ?
        )
        WHERE repo_rank <= ${MAX_TASKS_PER_REPO}
        ORDER BY CASE WHEN by_label THEN marked_at ELSE issue_created_at END DESC, id DESC
@@ -188,13 +219,42 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
       isoBefore(now, BADGE_STALE_AFTER_MS),
       readmeSince,
       readmeSince,
+      policySince,
       graphSince,
       graphSince,
+      policyHideSince,
     )
-    .all<Omit<VisibleTask, 'claim'>>()
-  const tasks = capClaims(results.map((task) => ({ ...task, claim: activeClaim(task, now) })))
+    .all<Omit<VisibleTask, 'claim' | 'policy'> & PolicyColumns>()
+  const tasks = capClaims(
+    results.map(
+      ({ policy_raw, policy_fresh, policy_quote, policy_path, policy_line, ...task }) => ({
+        ...task,
+        claim: activeClaim(task, now),
+        policy: shownPolicy(task, {
+          policy_raw,
+          policy_fresh,
+          policy_quote,
+          policy_path,
+          policy_line,
+        }),
+      }),
+    ),
+  )
   // A task that someone has taken stays in the list but after the free ones (the sort is stable).
   return [...tasks.filter((task) => !task.claim), ...tasks.filter((task) => task.claim)]
+}
+
+/** A read that is old, or that failed, claims nothing: the card says the policy was not checked. */
+function shownPolicy(task: { owner: string; name: string }, row: PolicyColumns): PolicyShown {
+  if (!row.policy_fresh) return { state: 'unchecked', quote: null, url: null }
+  const url = policyUrl(task.owner, task.name, row.policy_path, row.policy_line)
+  // A welcome without its quote and address is not shown as one.
+  if (row.policy_raw === 'allowed' && (!row.policy_quote || !url)) {
+    return { state: 'unchecked', quote: null, url: null }
+  }
+  return row.policy_raw === 'allowed'
+    ? { state: 'allowed', quote: row.policy_quote, url }
+    : { state: 'unstated', quote: null, url }
 }
 
 export async function listBlocklist(db: Db): Promise<BlockEntry[]> {
@@ -373,7 +433,18 @@ export function unlistUnseen(db: Db, sweep: number): DbStatement[] {
   return unlist(db, 'label', 'label_sweep < ?', sweep)
 }
 
-export type QueuedRepo = { id: number; owner: string; name: string; is_fork: number }
+export type QueuedRepo = {
+  id: number
+  owner: string
+  name: string
+  is_fork: number
+  // Read with the README queue, for the policy check.
+  policy_state?: PolicyState | null
+  policy_path?: string | null
+  policy_quote?: string | null
+  policy_line?: number | null
+  policy_clear?: number
+}
 
 // The two queues: a turn is recorded in the statement that picks the repositories, before any work
 // on them. A run that fails or is killed therefore cannot keep the head of a queue for itself.
@@ -392,7 +463,7 @@ export async function claimReadmeRepos(
          ORDER BY COALESCE(readme_tried_at, added_at), readme_tried_at IS NOT NULL,
                   readme_prev_at, id
          LIMIT ?)
-       RETURNING id, owner, name, is_fork`,
+       RETURNING id, owner, name, is_fork, policy_state, policy_path, policy_quote, policy_line, policy_clear`,
     )
     .bind(now, triedBefore, limit)
     .all<QueuedRepo>()
@@ -423,16 +494,63 @@ export async function claimIssueScanRepos(
 
 export type ReadmeUpdate = { id: number; state: ReadmeState; badge: Badge | null }
 
-export function setReadmeStates(db: Db, updates: ReadmeUpdate[], now: string): DbStatement {
+export type PolicyUpdate = {
+  id: number
+  /** The verdict of a successful read; null: the read failed (the old verdict is kept, untrusted). */
+  state: PolicyState | null
+  quote: string | null
+  path: string | null
+  line: number | null
+  /** Reads in a row that found no refusal in a repository that refuses (S5; 0 otherwise). */
+  clear: number
+}
+
+/**
+ * The outcome of a batch of reads, in one statement: the README states and the AI policy verdicts
+ * of the same repositories. A successful policy read sets the verdict and when it was read. A failed
+ * one only marks the read as failed (`policy_ok` 0): the old verdict is no longer trusted (the card says "not checked"), but
+ * a refusal stays a refusal. Nothing here ever makes a repository listable.
+ */
+export function setReadmeStates(
+  db: Db,
+  readmes: ReadmeUpdate[],
+  policies: PolicyUpdate[],
+  now: string,
+): DbStatement {
+  const rows = new Map<number, Record<string, unknown>>()
+  for (const update of readmes) rows.set(update.id, { readme: 1, ...update })
+  for (const update of policies) {
+    rows.set(update.id, {
+      ...rows.get(update.id),
+      id: update.id,
+      policy: 1,
+      p_state: update.state,
+      p_quote: update.quote,
+      p_path: update.path,
+      p_line: update.line,
+      p_clear: update.clear,
+    })
+  }
   return db
     .prepare(
-      `UPDATE repos SET readme_state = u.state,
-         badge = CASE WHEN repos.is_fork = 0 THEN u.badge END, readme_checked_at = ?
-       FROM (SELECT value->>'id' AS id, value->>'state' AS state, value->>'badge' AS badge
+      `UPDATE repos SET
+         readme_state = CASE WHEN u.readme THEN u.state ELSE repos.readme_state END,
+         badge = CASE WHEN u.readme THEN CASE WHEN repos.is_fork = 0 THEN u.badge END ELSE repos.badge END,
+         readme_checked_at = CASE WHEN u.readme THEN ? ELSE repos.readme_checked_at END,
+         policy_state = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_state ELSE repos.policy_state END,
+         policy_quote = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_quote ELSE repos.policy_quote END,
+         policy_path = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_path ELSE repos.policy_path END,
+         policy_line = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_line ELSE repos.policy_line END,
+         policy_checked_at = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN ? ELSE repos.policy_checked_at END,
+         policy_ok = CASE WHEN u.policy THEN (u.p_state IS NOT NULL) ELSE repos.policy_ok END,
+         policy_clear = CASE WHEN u.policy THEN (CASE WHEN u.p_state IS NOT NULL THEN u.p_clear ELSE 0 END) ELSE repos.policy_clear END
+       FROM (SELECT value->>'id' AS id, value->>'readme' AS readme, value->>'state' AS state,
+                    value->>'badge' AS badge, value->>'policy' AS policy, value->>'p_state' AS p_state,
+                    value->>'p_quote' AS p_quote, value->>'p_clear' AS p_clear, value->>'p_path' AS p_path, value->>'p_line' AS p_line
              FROM json_each(?)) AS u
        WHERE repos.id = u.id`,
     )
-    .bind(now, JSON.stringify(updates))
+    .bind(now, now, JSON.stringify([...rows.values()]))
 }
 
 /** Delete repositories and their tasks. The first statement's changes are the tasks removed. */

@@ -18,7 +18,7 @@ import {
   pullReference,
   taker,
 } from './helpers/data.ts'
-import { createTestDb, type SqliteD1 } from './helpers/sqlite-d1.ts'
+import { createTestDb, markPoliciesRead, type SqliteD1 } from './helpers/sqlite-d1.ts'
 
 const MARKER = 'idle-agent-hub: taking this'
 const HOUR = 3_600_000
@@ -412,6 +412,7 @@ test('after the week the comment claim is gone from the list and the page withou
   const week = new Date(NOW.getTime() + 6 * DAY)
   // Still listed, so that only the claims are in question.
   db.raw.exec(`UPDATE tasks SET label_verified_at = '${week.toISOString()}'`)
+  db.raw.exec(`UPDATE repos SET policy_checked_at = '${week.toISOString()}'`)
   const tasks = await listVisibleTasks(db, week)
   assert.equal(tasks.find((t) => t.number === 3)?.claim, null)
   // The pull request has not been confirmed for a day either by then.
@@ -734,6 +735,7 @@ test('one login holds at most 5 claims at a time: the earliest, in the list and 
     Array.from({ length: 7 }, (_, i) => issue({ id: i + 1, name: `r${i + 1}`, repoId: i + 1 })),
   )
   await runCollector(db, source, new Date(), { siteOrigin: ORIGIN })
+  markPoliciesRead(db)
   // Task n was claimed n days ago by 'Alice' (and task 7 also by someone else, who holds one).
   db.raw.exec(`UPDATE tasks SET claim_by = CASE WHEN id = 7 THEN 'bob' ELSE 'Alice' END,
     claim_kind = 'comment', claim_read_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'),

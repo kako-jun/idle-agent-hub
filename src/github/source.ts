@@ -28,6 +28,9 @@ export type ReadmeResult = { repoId: number } & (
   | { kind: 'error' } // GitHub reported an error for this repository only
 )
 
+/** The policy files of a repository that exist; none at all is an answer too (`missing`). */
+export type PolicyResult = ReadmeResult
+
 export type IssuesResult = { repoId: number } & (
   | { kind: 'found'; repository: unknown; issues: unknown[] } // newest open, unassigned issues
   | { kind: 'gone' }
@@ -61,6 +64,8 @@ export interface GitHubSource {
   searchPage(after: string | null, first?: number): Promise<SearchPage>
   repoSearchPage(host: string, after: string | null): Promise<RepoPage>
   readmes(repos: ReadmeRequest[]): Promise<ReadmeResult[]>
+  /** The files of POLICY_PATHS that exist in each repository (docs/design.md 6.10). */
+  policyFiles(repos: ReadmeRequest[]): Promise<PolicyResult[]>
   renderedReadme(owner: string, name: string): Promise<RenderedReadme>
   openIssues(repos: ReadmeRequest[]): Promise<IssuesResult[]>
   /**

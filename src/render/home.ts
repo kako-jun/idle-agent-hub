@@ -168,6 +168,31 @@ function sizeMeter(size: NonNullable<VisibleTask['size_estimate']>, t: Dict): Ht
   </p>`
 }
 
+/**
+ * What the repository says about AI contributions (docs/design.md 6.10). Welcome only with a quote
+ * from its own files and a link to them; "not stated" and "not checked" are plain and never read as a
+ * permission. The quote is third-party text: escaped by html, shown as text, the link built from a known path.
+ */
+function policyBlock(policy: VisibleTask['policy'], t: Dict, lang: Lang): Html {
+  const source = policy.url
+    ? html`<a
+        class="policy-source"
+        href="${policy.url}"
+        target="_blank"
+        rel="noopener noreferrer nofollow ugc"
+        >${t.task.policy.source}${newTab(lang)}</a
+      >`
+    : ''
+  return html`<div class="policy">
+    <p class="policy-line">
+      <span class="pill${policy.state === 'allowed' ? ' welcome' : ''}"
+        >${t.task.policy[policy.state]}</span
+      >${source}
+    </p>
+    ${policy.quote ? html`<p class="policy-quote"><q>${policy.quote}</q></p>` : ''}
+  </div>`
+}
+
 function taskItem(task: VisibleTask, now: Date, lang: Lang): Html {
   const t = dict(lang)
   const tab = newTab(lang)
@@ -209,6 +234,7 @@ function taskItem(task: VisibleTask, now: Date, lang: Lang): Html {
         task.excerpt ? html`<p class="excerpt">${task.excerpt}</p>` : ''
       }
       ${task.size_estimate ? sizeMeter(task.size_estimate, t) : ''}
+      ${policyBlock(task.policy, t, lang)}
       <p class="facts">
         <span>${task.owner}/${task.name} #${task.number}</span
         ><span class="fact"
@@ -421,6 +447,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now, lang = 'en' }: HomeD
             <div class="list-head">
               <h2>${t.list.heading(count, capped)}</h2>
               <p class="muted">${t.list.lastCheck(checked, lastRun?.status ?? '')}</p>
+              ${tasks.length > 0 ? html`<p class="muted list-note">${t.list.policyNote}</p>` : ''}
             </div>
             ${
               tasks.length === 0

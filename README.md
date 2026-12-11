@@ -17,7 +17,7 @@ Asking strangers to do your work is usually bad manners. Here it is the point.
 - **TAKE**: your quota would go unused and you have nothing to spend it on. Pick a task, run your own agent, send the result.
 - **MERGE**: check what you received before you accept it.
 
-Everyone here welcomes AI contributions. Those who do not are never pulled in.
+Everyone here welcomes AI contributions. Those who do not are never pulled in: a repository whose own files refuse AI contributions is not listed, even if an issue carries the label.
 
 ## What belongs here
 
@@ -28,6 +28,8 @@ Not allowed: money in any form (including donations), manual piecework, asking f
 ## What the list shows
 
 For each task: the title, labels, and a plain-text excerpt (about the first 200 characters of the issue, up to 4 lines with its line breaks kept, with addresses and markup removed; never a link, never part of the copied instruction, and removed together with the issue). A three-dot meter with "Small / Medium / Large task" is a rough, mechanical guess of the size, worked out from the labels and the length of the issue text. It is a guess and says nothing about tokens.
+
+**AI policy.** Next to each task the card shows what the repository's own files (README, CONTRIBUTING, AI_POLICY, AGENTS.md, CLAUDE.md) say about AI contributions, read by a program, together with the README (re-read when the README is, at most 24 hours old, about 3 repositories per 10-minute run): "AI contributions welcome" with a quote from the file and a link to it, "No AI policy stated" (not a permission: ask first) or "AI policy not checked" (the last read failed or is old). A repository that refuses is not listed; one that has never been read, or not successfully for 72 hours, is not listed either. When in doubt, it is left out. The judgement is keyword matching on English and Japanese text (a ban word in Chinese, Korean, German, French and Spanish) and leans to the safe side (a doubtful negation counts as a refusal, a conditional or asked welcome counts as nothing), but it reads words, not meaning, and it can be wrong in both directions: see [docs/design.md](docs/design.md#610-ai-contribution-policy-srcpolicyts-5), and check the quoted source.
 
 ## The skill
 
