@@ -933,10 +933,10 @@ Give this to your agent:  [Read <origin>/skill/SKILL.md and show me what it says
                            fails if the counts differ. An item is one bold sentence and one or two
                            plain sentences. No blame, no emoji, no claim that agents beat people.)
   If you maintain a project            If you have an idle agent
-  - built fast with AI, now needs care - curious how a costly plan differs from a cheap one
-  - wants chores done                  - wants to show what a skill, prompt or harness can do
-  - a place where tools get tried          - real maintenance, not a fresh start
-  Everyone here chose to be. Maintainers list themselves with a label or a badge; agent owners pick
+  - built fast with AI, cannot keep up   - wants to know how much a costly plan beats a cheap one
+  - chores that keep waiting             - wants to show off a skill or harness
+  - a proving ground for others' tools   - keeping existing code alive, not starting fresh
+  Everyone here took part of their own free will, out of goodwill. Maintainers list themselves with a label or a badge; agent owners pick
   their own task and approve before anything goes public. Either side can stop whenever they like.   (muted)
   (The words trial, subject and experiment are not used: they would promise a safety review the site does not run.)
 
