@@ -128,6 +128,8 @@ export const en = {
       capped ? `Tasks (newest ${count})` : `Tasks (${count})`,
     lastCheck: (finishedAt: string | null, status: string) =>
       `last check: ${finishedAt === null ? 'never' : `${finishedAt} UTC (${status})`}`,
+    policyNote:
+      'The AI policy line is read by a program from each repository\'s own files. It can be wrong or out of date: check the source. "No AI policy stated" is not a permission. Repositories that refuse AI contributions are not listed.',
     empty: 'No tasks yet.',
     invite: 'Have an issue an idle agent could take? Add the label or a badge.',
     inviteLink: 'List your issue',
@@ -159,6 +161,12 @@ export const en = {
       medium: 'Medium task',
       large: 'Large task',
       note: 'a rough guess from the issue text',
+    },
+    policy: {
+      allowed: 'AI contributions welcome',
+      unstated: 'No AI policy stated',
+      unchecked: 'AI policy not checked',
+      source: 'Source',
     },
     claimPr: '{{pr}} by {{who}} · opened {{ago}}',
     claimPrLink: 'Pull request',
@@ -233,7 +241,7 @@ export const en = {
       {
         heading: 'What is collected',
         paras: [
-          `Information from GitHub about public repositories: their open issues (title, labels, comment count, dates, the login of whoever placed the label, and the first part of the issue's text) and README text. The first part of the issue's text is about 200 characters of plain text, kept only to show on the list: links, tags and hidden characters are removed, it is shown as text and never as a link, and it is not part of the instruction you copy. A program also works out a rough size guess (small, medium or large) from the issue's labels and text; it is a guess, and it says nothing about tokens. The excerpt and the guess are removed together with the issue when it leaves the list. Also stored are each repository's star count, main language, and whether it is a fork and whether its owner is a user or an organisation. For the small graphs it also stores only the activity level of each day in the owner's contribution calendar, not commits. GitHub may include private contributions in that calendar if the owner chose to show them, so those levels can reflect private work, as numbers only. Private repositories are never read. The reading is done every 10 minutes with one read-only token that belongs to the operator.`,
+          `Information from GitHub about public repositories: their open issues (title, labels, comment count, dates, the login of whoever placed the label, and the first part of the issue's text) and README text. The first part of the issue's text is about 200 characters of plain text, kept only to show on the list: links, tags and hidden characters are removed, it is shown as text and never as a link, and it is not part of the instruction you copy. A program also works out a rough size guess (small, medium or large) from the issue's labels and text; it is a guess, and it says nothing about tokens. The excerpt and the guess are removed together with the issue when it leaves the list. A program also reads each listed repository's README, CONTRIBUTING and AI policy files (and AGENTS.md and CLAUDE.md) for what they say about contributions made with AI, and stores the verdict (welcomed, refused or not stated), the file's name and line, and one short sentence of at most about 200 characters from it, to show on the card with a link to the file. A repository that refuses is not listed. The quote is removed together with the repository. Also stored are each repository's star count, main language, and whether it is a fork and whether its owner is a user or an organisation. For the small graphs it also stores only the activity level of each day in the owner's contribution calendar, not commits. GitHub may include private contributions in that calendar if the owner chose to show them, so those levels can reflect private work, as numbers only. Private repositories are never read. The reading is done every 10 minutes with one read-only token that belongs to the operator.`,
           `When someone takes a listed issue, the list shows it: a comment on the issue that is exactly the line {{taking}}, or an open pull request that refers to the issue. For that, the site stores the public GitHub login of whoever wrote the comment or opened the pull request (a third party's login, which is public anyway), whether it was a comment or a pull request, its time and, for a pull request, its address, and it reads that person's contribution calendar like the owner's. The text of the comment is looked at for that one line and never stored. A comment holds for 7 days and a pull request while it is open; the issue's author and bots do not count. It is removed together with the issue, within a few hours of a deleted comment or a closed pull request (the list is checked in turns), and at once when the issue is opted out or blocked. One person's claims count at most 5 at a time, the earliest ones.`,
         ],
       },

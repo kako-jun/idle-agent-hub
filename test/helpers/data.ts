@@ -5,6 +5,7 @@ import type {
   ClaimRequest,
   GitHubSource,
   IssuesResult,
+  PolicyResult,
   ReadmeRequest,
   ReadmeResult,
   RenderedReadme,
@@ -163,6 +164,10 @@ export class FakeSource implements GitHubSource {
   claimError: Error | null = null
   claimCalls: ClaimRequest[][] = []
   claimRate: Partial<ClaimAnswer> = {}
+  /** The policy files of a repository (none by default: nothing is stated). */
+  policyFor: (repo: ReadmeRequest) => Omit<PolicyResult, 'repoId'> = () => ({ kind: 'missing' })
+  policyError: Error | null = null
+  policyCalls: ReadmeRequest[][] = []
 
   constructor(nodes: unknown[] = []) {
     this.nodes = nodes
@@ -189,6 +194,12 @@ export class FakeSource implements GitHubSource {
     this.readmeCalls.push(repos)
     if (this.readmeError) throw this.readmeError
     return repos.map((repo) => ({ repoId: repo.id, ...this.readmeFor(repo) }) as ReadmeResult)
+  }
+
+  async policyFiles(repos: ReadmeRequest[]): Promise<PolicyResult[]> {
+    this.policyCalls.push(repos)
+    if (this.policyError) throw this.policyError
+    return repos.map((repo) => ({ repoId: repo.id, ...this.policyFor(repo) }) as PolicyResult)
   }
 
   async renderedReadme(owner: string, name: string): Promise<RenderedReadme> {
@@ -299,3 +310,6 @@ export const NO_CLAIM = {
   claim_graph_key: null,
   claim: null,
 } as const
+
+/** What a card shows for a repository whose policy says nothing about AI. */
+export const NO_POLICY = { policy: { state: 'unstated', quote: null, url: null } } as const

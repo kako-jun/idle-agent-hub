@@ -13,6 +13,7 @@ import {
   issue,
   LABEL,
   NO_CLAIM,
+  NO_POLICY,
   ORIGIN,
   ownIssue,
   render,
@@ -156,6 +157,7 @@ test('/ stays small and quick to render with 200 tasks', async () => {
       badge: 'mint',
       graph_key: 'example-org/tool',
       ...NO_CLAIM,
+      ...NO_POLICY,
     }
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
@@ -324,6 +326,7 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
       'title',
       'labels',
       'size_estimate',
+      'ai_policy',
       'comments',
       'stars',
       'language',

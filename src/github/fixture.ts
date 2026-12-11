@@ -1,6 +1,7 @@
 import scenarioA from '../../fixtures/scenario-a.json' with { type: 'json' }
 import scenarioB from '../../fixtures/scenario-b.json' with { type: 'json' }
 import { BADGE_ISSUE_PAGE, PAGE_SIZE, README_PATHS, REPO_PAGE_SIZE } from '../config.ts'
+import { POLICY_PATHS } from '../policy.ts'
 import type {
   ClaimAnswer,
   ClaimRequest,
@@ -8,6 +9,7 @@ import type {
   GraphSource,
   UserGraphs,
   IssuesResult,
+  PolicyResult,
   ReadmeRequest,
   ReadmeResult,
   RenderedReadme,
@@ -23,6 +25,8 @@ type Fixture = {
   /** Open issues per owner/name, newest first, as the scan would get them. */
   issues: Record<string, { repository: Repository; nodes: unknown[] }>
   readmes: Record<string, FixtureReadme>
+  /** Per owner/name: the policy files that exist, by path; a repository without an entry has none. */
+  policies?: Record<string, Record<string, string> | 'error'>
   /** Per owner/name: the images that GitHub's rendering of README.md would display. */
   rendered: Record<string, string[]>
   /** Levels per graph key (user login, or owner/name); a key without data has none. */
@@ -138,6 +142,19 @@ export class FixtureSource implements GitHubSource, GraphSource {
       }
       const issues = (found?.nodes ?? []).slice(0, BADGE_ISSUE_PAGE)
       return { repoId: repo.id, kind: 'found', repository, issues }
+    })
+  }
+
+  async policyFiles(repos: ReadmeRequest[]): Promise<PolicyResult[]> {
+    return repos.map((repo): PolicyResult => {
+      const entry = this.#fixture.policies?.[`${repo.owner}/${repo.name}`]
+      if (entry === 'error') return { repoId: repo.id, kind: 'error' }
+      const files = POLICY_PATHS.flatMap((path) =>
+        entry?.[path] === undefined ? [] : [{ path, text: entry[path] }],
+      )
+      return files.length === 0
+        ? { repoId: repo.id, kind: 'missing' }
+        : { repoId: repo.id, kind: 'found', files }
     })
   }
 

@@ -5938,5 +5938,17 @@
       "by": "sample-taker",
       "daysAgo": 9
     }
+  },
+  "policies": {
+    "example-org/tool": "error",
+    "example-user/bare": {
+      "CONTRIBUTING.md": "# コントリビュート\n\nAIを使って書いたコードのプルリクエストも歓迎します。\n"
+    },
+    "example-user/quiet": {
+      "CONTRIBUTING.md": "# Contributing\n\nThanks for helping.\n\nAI-assisted pull requests are welcome, as long as you have read and understood every line.\n"
+    },
+    "example-user/sample-mint": {
+      "AI_POLICY.md": "# AI policy\n\nWe do not accept pull requests written by AI tools.\n"
+    }
   }
 }

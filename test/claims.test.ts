@@ -18,7 +18,7 @@ import {
   pullReference,
   taker,
 } from './helpers/data.ts'
-import { createTestDb, type SqliteD1 } from './helpers/sqlite-d1.ts'
+import { createTestDb, markPoliciesRead, type SqliteD1 } from './helpers/sqlite-d1.ts'
 
 const MARKER = 'idle-agent-hub: taking this'
 const HOUR = 3_600_000
@@ -734,6 +734,7 @@ test('one login holds at most 5 claims at a time: the earliest, in the list and 
     Array.from({ length: 7 }, (_, i) => issue({ id: i + 1, name: `r${i + 1}`, repoId: i + 1 })),
   )
   await runCollector(db, source, new Date(), { siteOrigin: ORIGIN })
+  markPoliciesRead(db)
   // Task n was claimed n days ago by 'Alice' (and task 7 also by someone else, who holds one).
   db.raw.exec(`UPDATE tasks SET claim_by = CASE WHEN id = 7 THEN 'bob' ELSE 'Alice' END,
     claim_kind = 'comment', claim_read_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'),

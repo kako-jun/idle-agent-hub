@@ -65,3 +65,14 @@ export function createTestDb(): SqliteD1 {
     },
   }
 }
+
+/**
+ * Give every repository a fresh "no AI policy stated" read, for tests that are about something else
+ * and need their tasks listed (a repository is not listed before its policy has been read).
+ */
+export function markPoliciesRead(db: SqliteD1, at?: string): void {
+  db.raw.exec(
+    `UPDATE repos SET policy_state = COALESCE(policy_state, 'unstated'),
+       policy_checked_at = ${at ? `'${at}'` : `strftime('%Y-%m-%dT%H:%M:%SZ','now')`}`,
+  )
+}
