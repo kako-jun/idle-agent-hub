@@ -64,4 +64,6 @@ export const CLAIM_MAX_AGE_MS = 24 * HOUR
 // queue, same turn). A read stays good this long; after that the card says "not checked". The most
 // that the policy files of one repository may weigh together:
 export const POLICY_MAX_AGE_MS = 24 * HOUR
+// A repository whose last successful read is older than this is not listed at all ("not checked" for too long).
+export const POLICY_HIDE_AFTER_MS = 72 * HOUR
 export const POLICY_MAX_BYTES = 262144

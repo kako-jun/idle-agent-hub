@@ -407,6 +407,7 @@ async function readPolicies(
     quote: null,
     path: null,
     line: null,
+    clear: 0,
   })
   const updates = new Map(repos.map((repo) => [repo.id, failure(repo)]))
   let results
@@ -429,7 +430,26 @@ async function readPolicies(
     // An answer with no file in it, for a repository that refused AI, is not believed.
     const empty = result.kind === 'missing' && repo.policy_state !== 'prohibited'
     if (result.kind !== 'found' && !empty) continue
-    const verdict = judgePolicy(result.kind === 'found' ? result.files : [])
+    const files = result.kind === 'found' ? result.files : []
+    const verdict = judgePolicy(files)
+    if (repo.policy_state === 'prohibited' && verdict.state !== 'prohibited') {
+      // A refusal is lifted only by a read that sees the file that carried it, or by two reads in a row
+      // that find none: a partial answer (a file that did not come back) must not do it.
+      const carried =
+        repo.policy_path != null && files.some((file) => file.path === repo.policy_path)
+      const clear = (repo.policy_clear ?? 0) + 1
+      if (!carried && clear < 2) {
+        updates.set(repo.id, {
+          id: repo.id,
+          state: 'prohibited',
+          quote: repo.policy_quote ?? null,
+          path: repo.policy_path ?? null,
+          line: repo.policy_line ?? null,
+          clear,
+        })
+        continue
+      }
+    }
     const known = (POLICY_PATHS as readonly string[]).includes(verdict.path ?? '')
     updates.set(repo.id, {
       id: repo.id,
@@ -437,6 +457,7 @@ async function readPolicies(
       quote: verdict.quote,
       path: known ? verdict.path : null,
       line: verdict.line,
+      clear: 0,
     })
   }
   return updates

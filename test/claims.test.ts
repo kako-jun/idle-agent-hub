@@ -412,6 +412,7 @@ test('after the week the comment claim is gone from the list and the page withou
   const week = new Date(NOW.getTime() + 6 * DAY)
   // Still listed, so that only the claims are in question.
   db.raw.exec(`UPDATE tasks SET label_verified_at = '${week.toISOString()}'`)
+  db.raw.exec(`UPDATE repos SET policy_checked_at = '${week.toISOString()}'`)
   const tasks = await listVisibleTasks(db, week)
   assert.equal(tasks.find((t) => t.number === 3)?.claim, null)
   // The pull request has not been confirmed for a day either by then.

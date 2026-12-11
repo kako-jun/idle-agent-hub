@@ -73,6 +73,6 @@ export function createTestDb(): SqliteD1 {
 export function markPoliciesRead(db: SqliteD1, at?: string): void {
   db.raw.exec(
     `UPDATE repos SET policy_state = COALESCE(policy_state, 'unstated'),
-       policy_checked_at = ${at ? `'${at}'` : `strftime('%Y-%m-%dT%H:%M:%SZ','now')`}`,
+       policy_ok = 1, policy_checked_at = ${at ? `'${at}'` : `strftime('%Y-%m-%dT%H:%M:%SZ','now')`}`,
   )
 }

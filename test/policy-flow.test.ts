@@ -299,3 +299,74 @@ test('GraphQL: the policy query asks for the policy paths with variables only, a
   )
   assert.deepEqual(await big.policyFiles([repos[0]!]), [{ repoId: 11, kind: 'too_large' }])
 })
+
+// ---- Review S5 and S7.
+
+const README_REFUSAL = policy(['README.md', 'We do not accept AI-generated pull requests.\n'])
+const ONLY_CONTRIBUTING = policy(['CONTRIBUTING.md', '# Contributing\n\nThanks for helping.\n'])
+
+test('a refusal is lifted only by a read that sees the file that carried it, or by two reads in a row', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 })])
+  source.policyFor = () => README_REFUSAL
+  await run(db, source, 0)
+  assert.deepEqual(await ids(db, 0), [])
+
+  // A read in which that file did not come back is not believed once...
+  source.policyFor = () => ONLY_CONTRIBUTING
+  await run(db, source, 1)
+  assert.deepEqual(await ids(db, 1), [])
+  assert.equal(policyRow(db).policy_state, 'prohibited')
+  // ...a failure in between does not count as a clean read...
+  source.policyFor = () => ({ kind: 'error' })
+  await run(db, source, 2)
+  source.policyFor = () => ONLY_CONTRIBUTING
+  assert.deepEqual(await ids(db, 2), [])
+  // ...and the second one in a row lifts it.
+  await run(db, source, 3)
+  assert.deepEqual(await ids(db, 3), [1])
+  assert.equal(policyRow(db).policy_state, 'unstated')
+
+  // The file that carried the refusal is read again and no longer refuses: lifted at once.
+  const again = new FakeSource([issue({ id: 2, name: 'b', repoId: 2 })])
+  again.policyFor = () => README_REFUSAL
+  await run(db, again, 4)
+  again.policyFor = () => policy(['README.md', '# Hello\n'])
+  await run(db, again, 5)
+  assert.ok((await ids(db, 5)).includes(2))
+})
+
+test('a refusal that comes back after one clean read starts the count again', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 })])
+  source.policyFor = () => README_REFUSAL
+  await run(db, source, 0)
+  source.policyFor = () => ONLY_CONTRIBUTING
+  await run(db, source, 1)
+  source.policyFor = () => README_REFUSAL
+  await run(db, source, 2)
+  assert.equal(db.raw.prepare('SELECT policy_clear AS c FROM repos').get()!.c, 0)
+  source.policyFor = () => ONLY_CONTRIBUTING
+  await run(db, source, 3)
+  assert.deepEqual(await ids(db, 3), [])
+})
+
+test('a repository whose last successful read is over 72 hours old is not listed', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 })])
+  source.policyFor = () => WELCOME
+  await run(db, source, 0)
+  const failing = new FakeSource([issue({ id: 1 })])
+  failing.policyFor = () => ({ kind: 'error' })
+  db.raw.exec(`UPDATE tasks SET label_verified_at = '2999-01-01T00:00:00Z'`)
+  await run(db, failing, 1)
+  db.raw.exec(`UPDATE tasks SET label_verified_at = '2999-01-01T00:00:00Z'`)
+  // The failure does not erase the time of the last good read.
+  assert.equal(
+    policyRow(db).policy_checked_at,
+    new Date(BASE).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  )
+  assert.equal((await listVisibleTasks(db, at(60)))[0]!.policy.state, 'unchecked')
+  assert.deepEqual(await ids(db, 72 * 60 - 1), [1])
+  assert.deepEqual(await ids(db, 72 * 60 + 1), [])
+})

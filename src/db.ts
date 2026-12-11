@@ -5,6 +5,7 @@ import {
   CLAIM_VALID_MS,
   GRAPH_MAX_AGE_MS,
   MAX_TASKS_PER_REPO,
+  POLICY_HIDE_AFTER_MS,
   POLICY_MAX_AGE_MS,
   PURGE_AFTER_MS,
   README_MAX_AGE_MS,
@@ -172,6 +173,7 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
   const graphSince = isoBefore(now, GRAPH_MAX_AGE_MS)
   const readmeSince = isoBefore(now, README_MAX_AGE_MS)
   const policySince = isoBefore(now, POLICY_MAX_AGE_MS)
+  const policyHideSince = isoBefore(now, POLICY_HIDE_AFTER_MS)
   const { results } = await db
     .prepare(
       `SELECT id, repo_id, number, title, labels_json, comment_count, issue_created_at,
@@ -195,7 +197,8 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
                   CASE WHEN r.readme_state = 'ok' AND r.is_fork = 0 AND r.readme_checked_at >= ?
                        THEN r.badge END AS badge,
                   r.policy_state AS policy_raw, r.policy_quote, r.policy_path, r.policy_line,
-                  COALESCE(r.policy_checked_at >= ?, 0) AS policy_fresh
+                  COALESCE(r.policy_ok = 1 AND r.policy_checked_at >= ?, 0) AS policy_fresh,
+                  r.policy_checked_at AS policy_seen_at
            FROM tasks t JOIN repos r ON r.id = t.repo_id
            LEFT JOIN graphs g ON g.key = ${GRAPH_KEY}
              AND g.levels IS NOT NULL AND g.fetched_at >= ?
@@ -205,6 +208,7 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
          ) v
          -- Fail closed: a repository that has never been read, or that refuses AI, is not listed.
          WHERE (v.by_label OR v.by_badge) AND v.policy_raw IN ('allowed', 'unstated')
+           AND v.policy_seen_at >= ?
        )
        WHERE repo_rank <= ${MAX_TASKS_PER_REPO}
        ORDER BY CASE WHEN by_label THEN marked_at ELSE issue_created_at END DESC, id DESC
@@ -218,6 +222,7 @@ export async function listVisibleTasks(db: Db, now: Date): Promise<VisibleTask[]
       policySince,
       graphSince,
       graphSince,
+      policyHideSince,
     )
     .all<Omit<VisibleTask, 'claim' | 'policy'> & PolicyColumns>()
   const tasks = capClaims(
@@ -433,7 +438,12 @@ export type QueuedRepo = {
   owner: string
   name: string
   is_fork: number
+  // Read with the README queue, for the policy check.
   policy_state?: PolicyState | null
+  policy_path?: string | null
+  policy_quote?: string | null
+  policy_line?: number | null
+  policy_clear?: number
 }
 
 // The two queues: a turn is recorded in the statement that picks the repositories, before any work
@@ -453,7 +463,7 @@ export async function claimReadmeRepos(
          ORDER BY COALESCE(readme_tried_at, added_at), readme_tried_at IS NOT NULL,
                   readme_prev_at, id
          LIMIT ?)
-       RETURNING id, owner, name, is_fork, policy_state`,
+       RETURNING id, owner, name, is_fork, policy_state, policy_path, policy_quote, policy_line, policy_clear`,
     )
     .bind(now, triedBefore, limit)
     .all<QueuedRepo>()
@@ -491,12 +501,14 @@ export type PolicyUpdate = {
   quote: string | null
   path: string | null
   line: number | null
+  /** Reads in a row that found no refusal in a repository that refuses (S5; 0 otherwise). */
+  clear: number
 }
 
 /**
  * The outcome of a batch of reads, in one statement: the README states and the AI policy verdicts
  * of the same repositories. A successful policy read sets the verdict and when it was read. A failed
- * one only clears that time: the old verdict is no longer trusted (the card says "not checked"), but
+ * one only marks the read as failed (`policy_ok` 0): the old verdict is no longer trusted (the card says "not checked"), but
  * a refusal stays a refusal. Nothing here ever makes a repository listable.
  */
 export function setReadmeStates(
@@ -516,6 +528,7 @@ export function setReadmeStates(
       p_quote: update.quote,
       p_path: update.path,
       p_line: update.line,
+      p_clear: update.clear,
     })
   }
   return db
@@ -528,11 +541,12 @@ export function setReadmeStates(
          policy_quote = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_quote ELSE repos.policy_quote END,
          policy_path = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_path ELSE repos.policy_path END,
          policy_line = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_line ELSE repos.policy_line END,
-         policy_checked_at = CASE WHEN u.policy THEN (CASE WHEN u.p_state IS NOT NULL THEN ? END)
-                              ELSE repos.policy_checked_at END
+         policy_checked_at = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN ? ELSE repos.policy_checked_at END,
+         policy_ok = CASE WHEN u.policy THEN (u.p_state IS NOT NULL) ELSE repos.policy_ok END,
+         policy_clear = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_clear ELSE repos.policy_clear END
        FROM (SELECT value->>'id' AS id, value->>'readme' AS readme, value->>'state' AS state,
                     value->>'badge' AS badge, value->>'policy' AS policy, value->>'p_state' AS p_state,
-                    value->>'p_quote' AS p_quote, value->>'p_path' AS p_path, value->>'p_line' AS p_line
+                    value->>'p_quote' AS p_quote, value->>'p_clear' AS p_clear, value->>'p_path' AS p_path, value->>'p_line' AS p_line
              FROM json_each(?)) AS u
        WHERE repos.id = u.id`,
     )
