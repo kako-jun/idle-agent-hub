@@ -68,7 +68,7 @@ test('a text that was cut short never gives a welcome', () => {
   assert.equal(state(welcome + 'x'.repeat(160_000)), 'unstated')
   // A cut-off tail that cannot matter (no AI, negation or welcome word) does not spoil a welcome.
   assert.equal(state(`${welcome}${'y'.repeat(3000)}\n`), 'allowed')
-  assert.equal(state(`${welcome}${'y'.repeat(2500)} do not\n`), 'unstated')
+  assert.equal(state(`${welcome}AI ${'y '.repeat(1300)}do not\n`), 'unstated')
 })
 
 // ---- M2: curved apostrophes.
@@ -313,9 +313,11 @@ test('S13: a long line without AI, negation or welcome words in the cut part is 
 })
 test('S13: a cut part with an AI word, a negation or a welcome word is flagged', () => {
   assert.equal(flagged(`${'a'.repeat(2100)} AI`), true)
-  assert.equal(flagged(`${'a '.repeat(1100)}do not`), true)
-  assert.equal(flagged(`${'a '.repeat(1100)}welcome`), true)
-  assert.equal(flagged(`${'word '.repeat(130)}no`), true)
+  assert.equal(flagged(`AI ${'a '.repeat(1100)}do not`), true)
+  assert.equal(flagged(`AI ${'a '.repeat(1100)}welcome`), true)
+  assert.equal(flagged(`AI ${'word '.repeat(130)}no`), true)
+  // No AI word anywhere in the line: nothing cut off can be about AI.
+  assert.equal(flagged(`${'a '.repeat(1100)}do not`), false)
   assert.equal(
     flagged(`${'Plain sentence here.\n'.repeat(250)}We ban AI and every robot ever made.`),
     true,
@@ -323,4 +325,40 @@ test('S13: a cut part with an AI word, a negation or a welcome word is flagged',
 })
 test('S13: the file and total limits still flag whatever the cut part holds', () => {
   assert.equal(flagged(`${'q'.repeat(100)}\n`.repeat(2000)), true)
+})
+
+// ---- M6: a cut line, paragraph, sentence or heading is flagged whenever the whole mentions AI,
+// unless what was dropped is one opaque word (an address, base64).
+
+const pad = (n: number) => (n <= 0 ? '' : `${'Ab cd. '.repeat(Math.ceil(n / 7)).slice(0, n - 1)} `)
+const at = (kept: string, rest: string) => pad(2000 - kept.length) + kept + rest
+const sentence600 = (kept: string, rest: string) =>
+  'x '.repeat(300).slice(0, 600 - kept.length) + kept + rest
+const CUTS: [string, string][] = [
+  ['rejected', at('AI-generated PRs', ' are rejected.')],
+  ['declined', at('AI-generated PRs', ' are declined.')],
+  ['refused', at('AI-generated PRs', ' are refused.')],
+  ['closed', at('AI-generated PRs', ' will be closed.')],
+  ['spam', at('AI-generated PRs', ' are spam.')],
+  ['cross', at('AI PRs:', ' ✗')],
+  ['heading', at('## AI-generated PRs', ': Rejected')],
+  ['word split A|I', at("Don't use A", 'I.')],
+  ['word split A|I with text', at('A', 'I PRs are rejected.')],
+  ['paragraph', `AI-generated PRs\n${`${pad(90)}\n`.repeat(45)}are rejected here.`],
+  ['sentence 600', sentence600('AI PRs', ' are rejected.')],
+  ['heading 200', `# AI ${'x '.repeat(100)} rejected\n\nok`],
+  ['Japanese dropped side', `${'あ'.repeat(1990)}AI生成のPRはお断りします。`],
+  ['heading lends AI', `## AI-generated code\n\n${pad(2000)} Rejected.`],
+]
+for (const [name, text] of CUTS) {
+  test(`M6 cut ${name} is flagged`, () => {
+    assert.equal(flagged(text), true)
+  })
+}
+test('M6: an opaque dropped word does not flag, with or without AI in the kept part', () => {
+  assert.equal(flagged(`AI badge ${'z'.repeat(2500)}\n\nHello`), false)
+  assert.equal(
+    flagged(`[![a](http://x/${'y'.repeat(2500)})](z)\n\nAI-assisted PRs are welcome.`),
+    false,
+  )
 })

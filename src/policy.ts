@@ -274,7 +274,7 @@ type Unit = {
   heading: string | null
 }
 
-type Block = Omit<Unit, 'text' | 'block'> & { text: string }
+type Block = Omit<Unit, 'text' | 'block'> & { text: string; ai?: boolean }
 
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
 const FENCE = /^\s{0,3}(?:```|~~~)/
@@ -321,7 +321,8 @@ function* blocks(text: string, total: { chars: number; truncated: boolean }): Ge
     let raw = body.slice(start, end)
     start = end + 1
     if (raw.length > MAX_LINE) {
-      if (matters(raw.slice(MAX_LINE))) total.truncated = true
+      if (!total.truncated && cutMatters(raw, raw.slice(MAX_LINE), heading !== null))
+        total.truncated = true
       raw = raw.slice(0, MAX_LINE)
     }
     total.chars += raw.length
@@ -385,7 +386,13 @@ function* blocks(text: string, total: { chars: number; truncated: boolean }): Ge
     if (same) {
       const block = current as unknown as Block
       if (block.text.length + piece.length > MAX_BLOCK) {
-        if (matters(piece)) total.truncated = true
+        // The AI check of the kept text is done once per paragraph, not once per dropped line.
+        if (!total.truncated) {
+          block.ai ??= mentionsAi(block.text) !== Infinity
+          // Lines are separate words, so a word is never split between the kept text and a dropped line.
+          const whole = block.ai ? block.text : piece
+          if (cutMatters(whole, piece, heading !== null)) total.truncated = true
+        }
       } else {
         // Japanese is written without spaces between lines.
         const glue = CJK.test(block.text.slice(-1)) && CJK.test(piece.charAt(0)) ? '' : ' '
@@ -396,7 +403,8 @@ function* blocks(text: string, total: { chars: number; truncated: boolean }): Ge
     yield* flush()
     first = number
     if (kind === 'heading') {
-      if (piece.length > MAX_HEADING && matters(piece.slice(MAX_HEADING))) total.truncated = true
+      if (piece.length > MAX_HEADING && cutMatters(piece, piece.slice(MAX_HEADING), false))
+        total.truncated = true
       heading = mentionsAi(piece) === Infinity ? null : piece.slice(0, MAX_HEADING)
     }
     current = {
@@ -439,21 +447,15 @@ function insideQuotes(sentence: string, at: number): boolean {
 }
 
 /**
- * Could this cut-off text change a verdict? Only if it holds an AI word, a negation, a ban word or a
- * welcome word; anything else (a long address, base64, filler) may be dropped without a trace.
+ * Does cutting `dropped` off `whole` need a "cannot judge"? Yes whenever the whole text mentions AI (or a
+ * heading about AI is lent to it), because the dropped part may hold the refusal, or the rest of a word
+ * the cut split ("A" | "I"). No when the whole has no AI word, or when what was dropped is one opaque
+ * word (a long address, base64): that cannot hold a sentence.
  */
-function matters(text: string): boolean {
-  const t = text.normalize('NFKC')
-  return (
-    mentionsAi(t) !== Infinity ||
-    NEGATION_EN.test(t) ||
-    NEGATION_JA.test(t) ||
-    WELCOME_EN.test(t) ||
-    WELCOME_JA.test(t) ||
-    FIRM_EN.test(t) ||
-    FIRM_JA.test(t) ||
-    FIRM_OTHER.test(t)
-  )
+function cutMatters(whole: string, dropped: string, lent: boolean): boolean {
+  const rest = dropped.trim()
+  if (rest.length >= 32 && !/\s/.test(rest) && !CJK.test(rest)) return false
+  return lent || mentionsAi(whole.normalize('NFKC')) !== Infinity
 }
 
 /** Where the first AI term is; Infinity when there is none. */
@@ -559,10 +561,14 @@ export function judgePolicy(files: readonly PolicyFile[]): PolicyVerdict {
       const list = sentences(block.text)
       for (const text of list) {
         if (++count > MAX_SENTENCES) {
-          if (list.slice(MAX_SENTENCES).some(matters)) total.truncated = true
+          if (mentionsAi(block.text) !== Infinity || block.heading !== null) total.truncated = true
           break
         }
-        if (text.length > MAX_SENTENCE && matters(text.slice(MAX_SENTENCE))) total.truncated = true
+        if (
+          text.length > MAX_SENTENCE &&
+          cutMatters(text, text.slice(MAX_SENTENCE), block.heading !== null)
+        )
+          total.truncated = true
         const unit: Unit = { ...block, text, block: blockNumber }
         // The welcome stands unless the next sentence of its paragraph takes it back.
         if (pending) {
