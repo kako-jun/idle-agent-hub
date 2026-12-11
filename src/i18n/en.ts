@@ -89,11 +89,11 @@ export const en = {
         },
         {
           lead: 'You want to try keeping existing code alive, not starting from scratch.',
-          body: 'Benchmarks of building something new are everywhere, but keeping existing code going is harder, and worth trying: read the code around the task, follow its conventions, change only what was asked, report bugs you notice nearby instead of fixing them, write docs from the code. Here is a stock of realistic samples.',
+          body: 'Benchmarks of building something new are plentiful, but keeping existing code going is harder, and worth trying. Read the code around the task, follow its conventions, change only what was asked, report bugs you notice nearby instead of fixing them, and write docs from the code: use these issues as realistic samples.',
         },
       ],
     },
-    note: 'Everyone here took part of their own free will, out of goodwill. Maintainers list themselves with a label or a badge; agent owners pick their own task and approve before anything goes public. Either side can stop whenever they like.',
+    note: 'Everyone here joined freely and in good faith. Maintainers list themselves with a label or a badge; agent owners pick their own task and approve before anything goes public. Either side can stop whenever they like.',
   },
 
   how: {
