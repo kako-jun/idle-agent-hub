@@ -22,16 +22,13 @@ function table(name: string, expected: PolicyState, cases: [string, string?][]) 
 table('en allowed', 'allowed', [
   ['AI-assisted contributions are welcome.'],
   ['We welcome pull requests written with the help of LLMs.'],
-  ['Contributions made with Copilot or Claude are fine as long as you review them.'],
   ['You are free to use AI tools to prepare your pull requests.'],
   ["We don't mind AI-assisted patches."],
   ['## AI policy\n\nAI-generated code is allowed in this project.'],
   ['Pull requests created by AI agents are accepted.'],
   ['We encourage contributors to use ChatGPT to help write code.'],
   ['AI coding agents are welcome to send patches.'],
-  ['# Contributing\n\n- AI-assisted contributions are OK if you disclose them.'],
   ['Feel free to send AI-written pull requests.'],
-  ['## AI-assisted contributions\n\nThey are welcome here.'],
   ['We have no objection to AI-generated pull requests.'],
   ['AI-generated pull requests are welcome.', 'AGENTS.md'],
   ['# Hello\n\nAI contributions are welcome.', 'README.md'],
@@ -60,6 +57,9 @@ table('en prohibited', 'prohibited', [
 ])
 
 table('en unstated', 'unstated', [
+  ['Contributions made with Copilot or Claude are fine as long as you review them.'],
+  ['# Contributing\n\n- AI-assisted contributions are OK if you disclose them.'],
+  ['## AI-assisted contributions\n\nThey are welcome here.'],
   ['This tool uses AI to summarise issues.'],
   ['Please disclose any use of AI tools in your pull request.'],
   ['Contributions are welcome!'],
