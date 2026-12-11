@@ -66,7 +66,9 @@ test('a text that was cut short never gives a welcome', () => {
   const welcome = 'AI-assisted pull requests are welcome.\n\n'
   assert.equal(state(welcome), 'allowed')
   assert.equal(state(welcome + 'x'.repeat(160_000)), 'unstated')
-  assert.equal(state(`${welcome}${'y'.repeat(3000)}\n`), 'unstated')
+  // A cut-off tail that cannot matter (no AI, negation or welcome word) does not spoil a welcome.
+  assert.equal(state(`${welcome}${'y'.repeat(3000)}\n`), 'allowed')
+  assert.equal(state(`${welcome}${'y'.repeat(2500)} do not\n`), 'unstated')
 })
 
 // ---- M2: curved apostrophes.
@@ -245,7 +247,10 @@ for (const [name, text] of CUT) {
   test(`cut short (${name}) is flagged and never gives a verdict`, () => {
     const files =
       text === ''
-        ? POLICY_PATHS.slice(0, 4).map((path) => ({ path, text: 'y\n'.repeat(70000) }))
+        ? POLICY_PATHS.slice(0, 4).map((path) => ({
+            path,
+            text: `${'y'.repeat(100)}\n`.repeat(1400),
+          }))
         : [{ path: 'CONTRIBUTING.md', text }]
     const verdict = judgePolicy(files)
     assert.equal(verdict.truncated, true)
@@ -281,3 +286,41 @@ table('s10', 'prohibited', [
   ['AI 生成的代码不被接受。'],
   ['使用 AI 生成的 PR 不被允许。'],
 ])
+
+// ---- S12: "Closed: AI PRs" and "We close AI PRs" are refusals again.
+
+table('refusal (s12)', 'prohibited', [
+  ['Closed: AI-generated PRs.'],
+  ['Blocked and closed: AI PRs.'],
+  ['Blocked: AI PRs.'],
+  ['We close AI-generated PRs.'],
+  ['We close PRs that were produced by AI.'],
+  ['AI slop is closed on sight.'],
+])
+table('still not a refusal (s12)', 'unstated', [
+  ['AI agents: please avoid issues labelled blocked.'],
+  ['No problem if you use AI to write PRs.'],
+])
+
+// ---- S13: a cut-off line, paragraph or sentence matters only if the cut part could change the verdict.
+
+const flagged = (text: string) => judgePolicy([{ path: 'CONTRIBUTING.md', text }]).truncated
+test('S13: a long line without AI, negation or welcome words in the cut part is not flagged', () => {
+  assert.equal(flagged(`[![a](http://x/${'y'.repeat(2500)})](z)\n\nHello`), false)
+  assert.equal(flagged(`<img src="data:image/png;base64,${'Qk0'.repeat(1500)}">\n\nHello`), false)
+  assert.equal(flagged(`${'word '.repeat(130)}end`), false)
+  assert.equal(flagged(`${'Plain sentence here. '.repeat(250)}`), false)
+})
+test('S13: a cut part with an AI word, a negation or a welcome word is flagged', () => {
+  assert.equal(flagged(`${'a'.repeat(2100)} AI`), true)
+  assert.equal(flagged(`${'a '.repeat(1100)}do not`), true)
+  assert.equal(flagged(`${'a '.repeat(1100)}welcome`), true)
+  assert.equal(flagged(`${'word '.repeat(130)}no`), true)
+  assert.equal(
+    flagged(`${'Plain sentence here.\n'.repeat(250)}We ban AI and every robot ever made.`),
+    true,
+  )
+})
+test('S13: the file and total limits still flag whatever the cut part holds', () => {
+  assert.equal(flagged(`${'q'.repeat(100)}\n`.repeat(2000)), true)
+})

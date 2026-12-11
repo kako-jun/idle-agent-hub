@@ -162,6 +162,7 @@ const FIRM_EN = new RegExp(
     '\\b(?:ban|bans|banned|banning|forbid|forbids|forbidden|prohibit|prohibits|prohibited|disallow|disallows|disallowed)\\b',
     "(?:\\bnot|n't) (?:be )?(?:accept|allow|permit|welcome|tolerate|consider|review|merge)\\w*",
     '\\bunwelcome\\b',
+    '\\bclosed? on sight\\b',
     '\\bzero[- ]tolerance\\b',
     '\\bwill be (?:closed|rejected|removed|deleted|ignored|blocked)\\b',
     '\\bhuman[- ](?:only|written|authored|made)\\b',
@@ -182,6 +183,10 @@ const FIRM_SOFT_EN = new RegExp(
     // not as an adjective ("closed issues", "labelled blocked").
     '(?:\\bwill be|\\bare|\\bis|\\bget|\\bgets|\\bbe|[=:])\\s*(?:immediately |instantly |summarily |simply )?(?:closed|blocked)\\b(?!\\s+(?:issues?|prs?|pull|labels?|tickets?|bugs?))',
     '\\b(?:prs?|requests?|contributions?|submissions?|patches|code)\\s+(?:will be |are |get )?(?:closed|blocked)\\b',
+    // "Closed: AI PRs." / "Blocked and closed: AI PRs." at the start of a sentence.
+    '^(?:closed|blocked)(?:(?: and |, | & )(?:closed|blocked|rejected))*\\s*[:\\-\u2013\u2014]',
+    // "We close AI PRs." / "We close PRs that were produced by AI."
+    `\\bclos(?:e|es)\\s+(?:[\\w-]+\\s+){0,6}?${AI_ANY}`,
   ].join('|'),
   'i',
 )
@@ -316,8 +321,8 @@ function* blocks(text: string, total: { chars: number; truncated: boolean }): Ge
     let raw = body.slice(start, end)
     start = end + 1
     if (raw.length > MAX_LINE) {
+      if (matters(raw.slice(MAX_LINE))) total.truncated = true
       raw = raw.slice(0, MAX_LINE)
-      total.truncated = true
     }
     total.chars += raw.length
     if (total.chars > MAX_TOTAL) {
@@ -380,7 +385,7 @@ function* blocks(text: string, total: { chars: number; truncated: boolean }): Ge
     if (same) {
       const block = current as unknown as Block
       if (block.text.length + piece.length > MAX_BLOCK) {
-        total.truncated = true
+        if (matters(piece)) total.truncated = true
       } else {
         // Japanese is written without spaces between lines.
         const glue = CJK.test(block.text.slice(-1)) && CJK.test(piece.charAt(0)) ? '' : ' '
@@ -391,7 +396,7 @@ function* blocks(text: string, total: { chars: number; truncated: boolean }): Ge
     yield* flush()
     first = number
     if (kind === 'heading') {
-      if (piece.length > MAX_HEADING) total.truncated = true
+      if (piece.length > MAX_HEADING && matters(piece.slice(MAX_HEADING))) total.truncated = true
       heading = mentionsAi(piece) === Infinity ? null : piece.slice(0, MAX_HEADING)
     }
     current = {
@@ -430,6 +435,24 @@ function insideQuotes(sentence: string, at: number): boolean {
     count('“') > count('”') ||
     count('「') > count('」') ||
     count('『') > count('』')
+  )
+}
+
+/**
+ * Could this cut-off text change a verdict? Only if it holds an AI word, a negation, a ban word or a
+ * welcome word; anything else (a long address, base64, filler) may be dropped without a trace.
+ */
+function matters(text: string): boolean {
+  const t = text.normalize('NFKC')
+  return (
+    mentionsAi(t) !== Infinity ||
+    NEGATION_EN.test(t) ||
+    NEGATION_JA.test(t) ||
+    WELCOME_EN.test(t) ||
+    WELCOME_JA.test(t) ||
+    FIRM_EN.test(t) ||
+    FIRM_JA.test(t) ||
+    FIRM_OTHER.test(t)
   )
 }
 
@@ -533,12 +556,13 @@ export function judgePolicy(files: readonly PolicyFile[]): PolicyVerdict {
     for (const block of blocks(file.text, total)) {
       blockNumber += 1
       let count = 0
-      for (const text of sentences(block.text)) {
+      const list = sentences(block.text)
+      for (const text of list) {
         if (++count > MAX_SENTENCES) {
-          total.truncated = true
+          if (list.slice(MAX_SENTENCES).some(matters)) total.truncated = true
           break
         }
-        if (text.length > MAX_SENTENCE) total.truncated = true
+        if (text.length > MAX_SENTENCE && matters(text.slice(MAX_SENTENCE))) total.truncated = true
         const unit: Unit = { ...block, text, block: blockNumber }
         // The welcome stands unless the next sentence of its paragraph takes it back.
         if (pending) {
