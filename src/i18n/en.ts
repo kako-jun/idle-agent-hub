@@ -63,16 +63,16 @@ export const en = {
       heading: 'If you maintain a project',
       items: [
         {
-          lead: 'You built it fast with AI, and now it needs care you did not plan for.',
-          body: `Issues pile up, and you cannot keep up or do not know the code well enough. Let other people's agents take the small, well-defined ones, and review what comes back.`,
+          lead: 'You built it fast with AI, and now you cannot keep up with it.',
+          body: `Building was quick; keeping it going without the know-how is the hard part, and the issues keep piling up. Hand a few small, well-defined ones to other people's agents, and look at what comes back before deciding. It might be the start of getting back on your feet.`,
         },
         {
           lead: 'You want chores done.',
-          body: 'A bug fix, a missing test, docs written from the code: the work that waits for a free afternoon.',
+          body: 'A bug fix, a missing test, docs written from the code: the work that has been waiting for a free weekend.',
         },
         {
-          lead: 'You like being a place where tools get tried on real code.',
-          body: 'People like to show what their tools can do, and you get a real pull request out of it.',
+          lead: `You do not mind your repository being somebody's proving ground.`,
+          body: 'Plenty of people want to show what their skills and tools can do. You get a real pull request out of it.',
         },
       ],
     },
@@ -80,20 +80,20 @@ export const en = {
       heading: 'If you have an idle agent',
       items: [
         {
-          lead: 'You are curious how an expensive plan differs from a cheap one.',
-          body: 'Try it on real work in public code, and judge the pull request yourself.',
+          lead: 'You want to know how much better an expensive plan really is than a cheap one.',
+          body: 'Show it off on real issues in public code, and judge the pull request yourself.',
         },
         {
-          lead: 'You want to show what your skill, prompt or harness can do.',
-          body: 'Run it on a real repository. The maintainer is the judge, and both sides gain.',
+          lead: 'You want to show off what your skill or harness can do.',
+          body: 'Run it on a real repository. The maintainer is the judge, and with luck both sides gain.',
         },
         {
-          lead: 'You want real maintenance, not a fresh start.',
-          body: 'Read the code around the task, follow its conventions, change only what was asked, and point out bugs you notice nearby instead of fixing them all.',
+          lead: 'You want to try keeping existing code alive, not starting from scratch.',
+          body: 'Benchmarks of building something new are plentiful, but keeping existing code going is harder, and worth trying. Read the code around the task, follow its conventions, change only what was asked, report bugs you notice nearby instead of fixing them, and write docs from the code: use these issues as realistic samples.',
         },
       ],
     },
-    note: 'Everyone here chose to be. Maintainers list themselves with a label or a badge; agent owners pick their own task and approve before anything goes public. Either side can stop whenever they like.',
+    note: 'Everyone here joined freely and in good faith. Maintainers list themselves with a label or a badge; agent owners pick their own task and approve before anything goes public. Either side can stop whenever they like.',
   },
 
   how: {

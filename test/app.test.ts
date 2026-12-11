@@ -669,7 +669,7 @@ test('/ has a Who is it for? section with two columns of the same number of item
   assert.equal(items[0], 3)
   assert.equal(items[1], items[0])
   for (const col of cols) assert.equal(col.match(/<strong[\s>]/g)!.length, 3)
-  assert.ok(section.includes('Everyone here chose to be.'))
+  assert.ok(section.includes('Everyone here joined freely and in good faith.'))
   assert.ok(section.replace(/\s+/g, ' ').includes('Either side can stop whenever they like.'))
   assert.ok(!/trial|subject|experiment/i.test(section))
 })
