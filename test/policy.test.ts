@@ -137,6 +137,7 @@ test('the quote and the place are those of the deciding sentence', () => {
     quote: 'AI-assisted pull requests are welcome.',
     path: 'CONTRIBUTING.md',
     line: 5,
+    truncated: false,
   })
 })
 
@@ -150,7 +151,13 @@ test('a refusal in any file beats a welcome in another', () => {
 })
 
 test('no file, or no mention, is unstated and carries no quote', () => {
-  assert.deepEqual(judgePolicy([]), { state: 'unstated', quote: null, path: null, line: null })
+  assert.deepEqual(judgePolicy([]), {
+    state: 'unstated',
+    quote: null,
+    path: null,
+    line: null,
+    truncated: false,
+  })
   assert.equal(judgePolicy([{ path: 'README.md', text: 'Hello' }]).state, 'unstated')
 })
 

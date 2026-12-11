@@ -543,7 +543,7 @@ export function setReadmeStates(
          policy_line = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_line ELSE repos.policy_line END,
          policy_checked_at = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN ? ELSE repos.policy_checked_at END,
          policy_ok = CASE WHEN u.policy THEN (u.p_state IS NOT NULL) ELSE repos.policy_ok END,
-         policy_clear = CASE WHEN u.policy AND u.p_state IS NOT NULL THEN u.p_clear ELSE repos.policy_clear END
+         policy_clear = CASE WHEN u.policy THEN (CASE WHEN u.p_state IS NOT NULL THEN u.p_clear ELSE 0 END) ELSE repos.policy_clear END
        FROM (SELECT value->>'id' AS id, value->>'readme' AS readme, value->>'state' AS state,
                     value->>'badge' AS badge, value->>'policy' AS policy, value->>'p_state' AS p_state,
                     value->>'p_quote' AS p_quote, value->>'p_clear' AS p_clear, value->>'p_path' AS p_path, value->>'p_line' AS p_line

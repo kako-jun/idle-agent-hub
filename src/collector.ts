@@ -432,6 +432,12 @@ async function readPolicies(
     if (result.kind !== 'found' && !empty) continue
     const files = result.kind === 'found' ? result.files : []
     const verdict = judgePolicy(files)
+    // Cut short by a limit, and no refusal in what was read: it cannot be judged. That is a failed read
+    // (a new repository stays unlisted, a known one reads "not checked"), and it never lifts a refusal.
+    if (verdict.truncated) {
+      notes.push(`policy text too large to judge for ${fullName(repo)}`)
+      continue
+    }
     if (repo.policy_state === 'prohibited' && verdict.state !== 'prohibited') {
       // A refusal is lifted only by a read that sees the file that carried it, or by two reads in a row
       // that find none: a partial answer (a file that did not come back) must not do it.

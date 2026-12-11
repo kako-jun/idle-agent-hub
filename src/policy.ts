@@ -25,6 +25,11 @@ export type PolicyVerdict = {
   path: string | null
   /** 1-based line where the paragraph of that sentence starts. */
   line: number | null
+  /**
+   * A limit cut the text short (a line, paragraph, sentence, file or the total) and no refusal was found
+   * in what was read: the verdict cannot be trusted, and the caller must treat the read as failed.
+   */
+  truncated: boolean
 }
 
 /** Characters of a stored quote. A welcome is never longer, so its quote is never cut. */
@@ -170,8 +175,16 @@ const FIRM_EN = new RegExp(
 )
 // Softer words: only in a sentence about contributions (or under a heading about them), because
 // "the model rejects bad input" is not a policy. Without a subject they still refuse.
-const FIRM_SOFT_EN =
-  /\b(?:reject\w*|declin\w*|refus\w*|closed|blocked|out of scope|instant(?:ly)? clos\w*|clos(?:e|ed|ing) (?:on sight|immediately|instantly))\b/i
+const FIRM_SOFT_EN = new RegExp(
+  [
+    '\\b(?:reject\\w*|declin\\w*|refus\\w*|out of scope|instant(?:ly)? clos\\w*|clos(?:e|ed|ing) (?:on sight|immediately|instantly))\\b',
+    // "closed" and "blocked" refuse only as what happens to a contribution ("will be closed", "PRs: blocked"),
+    // not as an adjective ("closed issues", "labelled blocked").
+    '(?:\\bwill be|\\bare|\\bis|\\bget|\\bgets|\\bbe|[=:])\\s*(?:immediately |instantly |summarily |simply )?(?:closed|blocked)\\b(?!\\s+(?:issues?|prs?|pull|labels?|tickets?|bugs?))',
+    '\\b(?:prs?|requests?|contributions?|submissions?|patches|code)\\s+(?:will be |are |get )?(?:closed|blocked)\\b',
+  ].join('|'),
+  'i',
+)
 const FIRM_JA =
   /禁止|お断り|おことわり|お断わり|受け付けません|受け付けない|受け付けておりません|受け入れません|受け入れない|受理しません|受理しない|拒否|却下|認めません|認めない|認められません|許可しません|許可しない|許可されません|使用しないで|使わないで|利用しないで|遠慮|お控え|控えて|クローズ|閉じ(?:ます|る|られ)|やめて|止めて|やめろ|不可(?!欠|能|避)|だめ|ダメ|\bNG\b|不接受|不允[许許]|拒绝|拒絕|不[欢歡]迎/
 const FIRM_OTHER = new RegExp(
@@ -179,7 +192,7 @@ const FIRM_OTHER = new RegExp(
     '받지\\s*않|금지|거부|허용하지|수락하지',
     'akzeptieren\\s+keine|nicht\\s+akzeptiert|verboten|nicht\\s+erlaubt|lehnen\\s+\\w+\\s+ab|keine\\s+\\w+\\s*(?:beitr|pull)',
     "n'acceptons\\s+pas|n'accepte\\s+pas|interdit|refusons|refus[ée]e?s?\\b|pas\\s+accept",
-    'no\\s+aceptamos|no\\s+se\\s+aceptan|prohibid[oa]|no\\s+permitimos|rechazamos',
+    'no\\s+aceptamos|prohibimos|不被接受|不被允[许許]|不被准許|no\\s+se\\s+aceptan|prohibid[oa]|no\\s+permitimos|rechazamos',
   ].join('|'),
   'i',
 )
@@ -189,7 +202,8 @@ const FIRM_OTHER = new RegExp(
 const OK_PHRASE = ' ALLOWOK '
 const EXCEPTIONS = [
   /\b(?:do(?:es)?(?:n't| not)|will not|won't|would not|wouldn't) (?:mind|object|reject|refuse|ban|forbid|prohibit|disallow|discourage|turn away|care)\b/gi,
-  /\b(?:no|zero) (?:objections?|problems?|restrictions?|issues?) (?:to|against|with|on|about)\b/gi,
+  /\b(?:no|zero) (?:objections?|problems?|restrictions?|issues?) (?:to|against|with|on|about|if|when)\b/gi,
+  /\bno problems?\b/gi,
   /\b(?:not|never) an? (?:problem|issue)\b/gi,
   /\bnothing against\b/gi,
   /\b(?:are|is) not (?:banned|forbidden|prohibited|disallowed|rejected|refused)\b/gi,
@@ -198,7 +212,8 @@ const EXCEPTIONS = [
 ]
 
 // Words that look like a negation and are not: removed before anything is read.
-const NEUTRAL = /かもしれません|かもしれない|ではないでしょうか/g
+const NEUTRAL =
+  /かもしれません|かもしれない|ではないでしょうか|\b(?:issues?|tickets?) (?:labell?ed|tagged|marked)(?: as| with)? \S+/gi
 
 const WELCOME_EN =
   /\b(?:welcome[sd]?|encourage[sd]?|embrace[sd]?|allowed|permitted|accepted|(?:feel )?free to|happy to|glad to|fine|ok(?:ay)?|appreciated|invited|open to|ALLOWOK)\b/i
@@ -279,6 +294,10 @@ function clean(line: string): string {
 
 /** The paragraphs of a file: broken at blank lines, headings, list items, table rows, fences, quotes. */
 function* blocks(text: string, total: { chars: number; truncated: boolean }): Generator<Block> {
+  if (total.chars >= MAX_TOTAL) {
+    total.truncated = true
+    return
+  }
   const body = text.slice(0, MAX_CHARS)
   if (text.length > MAX_CHARS) total.truncated = true
   let fenced = false
@@ -301,6 +320,10 @@ function* blocks(text: string, total: { chars: number; truncated: boolean }): Ge
       total.truncated = true
     }
     total.chars += raw.length
+    if (total.chars > MAX_TOTAL) {
+      total.truncated = true
+      break
+    }
     let line = raw
       .replace(/\r$/, '')
       .normalize('NFKC')
@@ -367,8 +390,10 @@ function* blocks(text: string, total: { chars: number; truncated: boolean }): Ge
     }
     yield* flush()
     first = number
-    if (kind === 'heading')
+    if (kind === 'heading') {
+      if (piece.length > MAX_HEADING) total.truncated = true
       heading = mentionsAi(piece) === Infinity ? null : piece.slice(0, MAX_HEADING)
+    }
     current = {
       text: piece,
       line: first,
@@ -379,10 +404,6 @@ function* blocks(text: string, total: { chars: number; truncated: boolean }): Ge
     }
     // A heading, a table row and a list item are one paragraph each unless text follows an item.
     if (kind === 'heading' || kind === 'row') yield* flush()
-    if (total.chars > MAX_TOTAL) {
-      total.truncated = true
-      break
-    }
   }
   yield* flush()
 }
@@ -513,7 +534,11 @@ export function judgePolicy(files: readonly PolicyFile[]): PolicyVerdict {
       blockNumber += 1
       let count = 0
       for (const text of sentences(block.text)) {
-        if (++count > MAX_SENTENCES) break
+        if (++count > MAX_SENTENCES) {
+          total.truncated = true
+          break
+        }
+        if (text.length > MAX_SENTENCE) total.truncated = true
         const unit: Unit = { ...block, text, block: blockNumber }
         // The welcome stands unless the next sentence of its paragraph takes it back.
         if (pending) {
@@ -526,11 +551,23 @@ export function judgePolicy(files: readonly PolicyFile[]): PolicyVerdict {
         const result = read(unit, agent, asked)
         asked = result.question
         if (result.reading === 'refusal') {
-          return { state: 'prohibited', quote: quoteOf(unit), path: file.path, line: unit.line }
+          return {
+            state: 'prohibited',
+            quote: quoteOf(unit),
+            path: file.path,
+            line: unit.line,
+            truncated: false,
+          }
         }
         if (result.reading === 'welcome' && !result.doubtful && welcome === null) {
           pending = {
-            verdict: { state: 'allowed', quote: quoteOf(unit), path: file.path, line: unit.line },
+            verdict: {
+              state: 'allowed',
+              quote: quoteOf(unit),
+              path: file.path,
+              line: unit.line,
+              truncated: false,
+            },
             block: blockNumber,
           }
         }
@@ -540,7 +577,7 @@ export function judgePolicy(files: readonly PolicyFile[]): PolicyVerdict {
   }
   // A text that was cut short may hold a refusal in its unread part: no welcome is claimed.
   if (welcome && !total.truncated) return welcome
-  return { state: 'unstated', quote: null, path: null, line: null }
+  return { state: 'unstated', quote: null, path: null, line: null, truncated: total.truncated }
 }
 
 /** The address of the file (and line) a verdict was taken from; null if the path is not one we read. */

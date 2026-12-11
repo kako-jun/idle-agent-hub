@@ -222,3 +222,62 @@ test('every file named in the review is read, with the same rules', () => {
   // Written for agents: a rule about the agent's own work is not a refusal.
   assert.equal(state('The AI agent must not delete files.', '.cursorrules'), 'unstated')
 })
+
+// ---- M5: a text cut short at any limit is "cannot judge", never "unstated".
+
+const BAN = 'AI-generated contributions are not accepted.'
+const FILLER = 'Lorem ipsum dolor sit amet consectetur. '
+const CUT: [string, string][] = [
+  ['file end (about 160 KB)', `${FILLER.repeat(4000)}\n\n${BAN}`],
+  ['end of a line over 2,000 characters', `${FILLER.repeat(55)}${BAN}`],
+  ['end of a paragraph over 4,000 characters', `${`${FILLER}\n`.repeat(130)}${BAN}`],
+  ['after more than 8,000 sentences', `${'A. '.repeat(9000)}${BAN}`],
+  ['after 60,000 empty paragraphs', `${'x\n\n'.repeat(60000)}${BAN}`],
+  ['after 100,000 lines', `${'x\n'.repeat(100000)}${BAN}`],
+  [
+    'a welcome pushed out by filler',
+    `AI-assisted PRs are welcome.\n\n${FILLER.repeat(4000)}\n\n${BAN}`,
+  ],
+  ['a sentence over 600 characters', `${'word '.repeat(130)}${BAN}`],
+  ['many files over the total', ''],
+]
+for (const [name, text] of CUT) {
+  test(`cut short (${name}) is flagged and never gives a verdict`, () => {
+    const files =
+      text === ''
+        ? POLICY_PATHS.slice(0, 4).map((path) => ({ path, text: 'y\n'.repeat(70000) }))
+        : [{ path: 'CONTRIBUTING.md', text }]
+    const verdict = judgePolicy(files)
+    assert.equal(verdict.truncated, true)
+    assert.notEqual(verdict.state, 'allowed')
+  })
+}
+test('a refusal inside the limits still wins, and a short text is not flagged', () => {
+  assert.equal(judgePolicy([{ path: 'CONTRIBUTING.md', text: BAN }]).truncated, false)
+  const big = judgePolicy([{ path: 'CONTRIBUTING.md', text: `${BAN}\n\n${FILLER.repeat(4000)}` }])
+  assert.equal(big.state, 'prohibited')
+})
+
+// ---- S9: over-hiding.
+
+table('not a refusal (s9)', 'unstated', [
+  ['No problem if you use AI to write PRs.'],
+  ['AI agents: please avoid issues labelled blocked.'],
+  ['No problems with AI assistants here.'],
+])
+table('welcome with closed issues (s9)', 'allowed', [
+  ['We welcome AI agents; closed issues are fine.'],
+])
+table('refusal (s9)', 'prohibited', [
+  ['AI PRs will be closed.'],
+  ['AI-written pull requests: blocked.'],
+])
+
+// ---- S10: more phrasings.
+
+table('s10', 'prohibited', [
+  ['Prohibimos las contribuciones generadas por IA.'],
+  ['Las contribuciones de IA están prohibidas.'],
+  ['AI 生成的代码不被接受。'],
+  ['使用 AI 生成的 PR 不被允许。'],
+])

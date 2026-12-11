@@ -322,18 +322,20 @@ test('a refusal is lifted only by a read that sees the file that carried it, or 
   await run(db, source, 2)
   source.policyFor = () => ONLY_CONTRIBUTING
   assert.deepEqual(await ids(db, 2), [])
-  // ...and the second one in a row lifts it.
+  // ...and breaks the run of clean reads: one more is not enough, the next one lifts it.
   await run(db, source, 3)
-  assert.deepEqual(await ids(db, 3), [1])
+  assert.deepEqual(await ids(db, 3), [])
+  await run(db, source, 4)
+  assert.deepEqual(await ids(db, 4), [1])
   assert.equal(policyRow(db).policy_state, 'unstated')
 
   // The file that carried the refusal is read again and no longer refuses: lifted at once.
   const again = new FakeSource([issue({ id: 2, name: 'b', repoId: 2 })])
   again.policyFor = () => README_REFUSAL
-  await run(db, again, 4)
-  again.policyFor = () => policy(['README.md', '# Hello\n'])
   await run(db, again, 5)
-  assert.ok((await ids(db, 5)).includes(2))
+  again.policyFor = () => policy(['README.md', '# Hello\n'])
+  await run(db, again, 6)
+  assert.ok((await ids(db, 6)).includes(2))
 })
 
 test('a refusal that comes back after one clean read starts the count again', async () => {
@@ -369,4 +371,39 @@ test('a repository whose last successful read is over 72 hours old is not listed
   assert.equal((await listVisibleTasks(db, at(60)))[0]!.policy.state, 'unchecked')
   assert.deepEqual(await ids(db, 72 * 60 - 1), [1])
   assert.deepEqual(await ids(db, 72 * 60 + 1), [])
+})
+
+// ---- Review M5: a text cut short is a failed read.
+
+const HUGE = `${'Lorem ipsum dolor sit amet consectetur. '.repeat(4000)}\n\nAI-generated contributions are not accepted.\n`
+
+test('a repository whose policy file is too large to read is not listed (new) or "not checked" (known)', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 })])
+  source.policyFor = () => policy(['CONTRIBUTING.md', HUGE])
+  await run(db, source, 0)
+  assert.deepEqual(await ids(db, 0), [])
+  assert.equal(policyRow(db).policy_state, null)
+
+  source.policyFor = () => WELCOME
+  await run(db, source, 1)
+  assert.deepEqual(await ids(db, 1), [1])
+  source.policyFor = () => policy(['CONTRIBUTING.md', HUGE])
+  await run(db, source, 2)
+  assert.equal((await listVisibleTasks(db, at(2)))[0]!.policy.state, 'unchecked')
+})
+
+test('a refusal is not lifted by a read that was cut short, even if it sees the file', async () => {
+  const db = createTestDb()
+  const source = new FakeSource([issue({ id: 1 })])
+  source.policyFor = () => REFUSAL
+  await run(db, source, 0)
+  assert.deepEqual(await ids(db, 0), [])
+  // The file that carried the refusal grows past the limit: its end is not read.
+  source.policyFor = () => policy(['CONTRIBUTING.md', HUGE.replace('not accepted', 'fine')])
+  for (const minute of [1, 2, 3]) {
+    await run(db, source, minute)
+    assert.deepEqual(await ids(db, minute), [])
+  }
+  assert.equal(policyRow(db).policy_state, 'prohibited')
 })
