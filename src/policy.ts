@@ -454,8 +454,24 @@ function insideQuotes(sentence: string, at: number): boolean {
  */
 function cutMatters(whole: string, dropped: string, lent: boolean): boolean {
   const rest = dropped.trim()
-  if (rest.length >= 32 && !/\s/.test(rest) && !CJK.test(rest)) return false
-  return lent || mentionsAi(whole.normalize('NFKC')) !== Infinity
+  const about = lent || mentionsAi(whole.normalize('NFKC')) !== Infinity
+  if (rest.length >= 32 && !/\s/.test(rest) && !CJK.test(rest)) {
+    // One opaque word: an address or base64 cannot hold a sentence, but "-are-not-accepted-..." can.
+    // Look at it as the uncut text would have been looked at, joined to the end of the kept part.
+    const tail = `${whole.slice(0, whole.length - dropped.length).slice(-100)}${dropped}`
+      .normalize('NFKC')
+      .slice(0, 4000)
+    return (
+      about &&
+      (FIRM_EN.test(tail) ||
+        FIRM_SOFT_EN.test(tail) ||
+        FIRM_JA.test(tail) ||
+        FIRM_OTHER.test(tail) ||
+        NEGATION_EN.test(tail) ||
+        /[\u2717\u2718\u274c]/u.test(tail))
+    )
+  }
+  return about
 }
 
 /** Where the first AI term is; Infinity when there is none. */

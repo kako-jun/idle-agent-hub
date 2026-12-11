@@ -362,3 +362,26 @@ test('M6: an opaque dropped word does not flag, with or without AI in the kept p
     false,
   )
 })
+
+// ---- S14: an opaque dropped tail that holds ban words is still a cut that matters.
+
+const TAILS = [
+  '-are-not-accepted-and-will-be-banned',
+  '.Rejected.Declined.Refused.Closed.Banned.',
+  '/are/not/accepted/here/at/all/ever/x',
+  ',are,not,accepted,here,at,all,ever,x',
+  '|are|rejected|here|at|all|ever|x|y|z|',
+  '<b>are</b><i>rejected</i><u>always</u>x',
+]
+for (const tail of TAILS) {
+  test(`S14 opaque tail ${tail.slice(0, 20)} is flagged`, () => {
+    assert.equal(flagged(at('AI-generated PRs', tail)), true)
+  })
+}
+test('S14: addresses and base64 tails still do not flag', () => {
+  assert.equal(flagged(at('AI-generated PRs', `-http://x/${'y'.repeat(2500)}`)), false)
+  assert.equal(
+    flagged(at('AI-generated PRs', `data:image/png;base64,${'AAAA'.repeat(700)}`)),
+    false,
+  )
+})
