@@ -11,6 +11,7 @@ import { keepGroups, MAX_GROUP } from '../src/i18n/keep-groups.ts'
 import { placeholders } from '../src/i18n/rich.ts'
 import { app } from '../src/index.ts'
 import { publicTemplate } from '../src/instruction.ts'
+import { sanitizeText } from '../src/text.ts'
 import { FakeSource, found, issue, ORIGIN } from './helpers/data.ts'
 import { createTestDb } from './helpers/sqlite-d1.ts'
 
@@ -596,4 +597,73 @@ test('keepGroups: a text in both languages keeps the groups in the Japanese half
     resolve(text),
     '<span class="l-en">A &lt;b&gt; (c)</span><span class="l-ja" lang="ja">あ<span class="keep">（い）が</span> う</span>',
   )
+})
+
+// ---- text from outside never breaks the page or the redirect ----
+
+const MARKERS = ''
+
+test('resolve: markers that are not a whole pair are dropped, never thrown on, never looped on', () => {
+  for (const text of [
+    MARKERS,
+    '',
+    '',
+    '',
+    'a',
+    'ab',
+    'ab',
+    'ab',
+    '<p title="a"></p>',
+    '<p ',
+    '',
+  ]) {
+    const out = resolve(`<p>${text}</p>`)
+    assert.ok(!/[-]/.test(out), JSON.stringify(text))
+  }
+  assert.equal(resolve('<p>xy</p>'), '<p>xy</p>')
+})
+
+test('a title, label, excerpt and quote with the marker characters: the page is 200 and stays whole', async () => {
+  const db = createTestDb()
+  const bad = (text: string) => `${MARKERS}${text}${MARKERS}`
+  const source = new FakeSource([
+    { ...issue({ id: 1 }), title: bad('Evil title') },
+    issue({ id: 2 }),
+  ])
+  source.readmeFor = () => found(`![w](${ORIGIN}/badge.svg)`)
+  await runCollector(db, source, new Date(), { siteOrigin: ORIGIN })
+  const response = await get('/', {}, env(db))
+  assert.equal(response.status, 200)
+  const html = await response.text()
+  assert.ok(!/[-]/.test(html))
+  assert.ok(html.includes('Evil title'))
+  assert.equal(sanitizeText(bad('x'), 50), 'x')
+  // Directly in the renderer (a stored value from before the fix): still no error, no marker.
+  const { homePage } = await import('../src/render/home.ts')
+  const tasks = (await import('../src/db.ts')).listVisibleTasks
+  const list = await tasks(db, new Date())
+  list[0]!.title = bad('Direct') + pair('A', 'B')
+  list[0]!.excerpt = bad('excerpt')
+  const page = await homePage({ tasks: list, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
+  assert.ok(!/[-]/.test(String(page)))
+})
+
+test('/ja/ redirects always lead to an absolute path on this site', async () => {
+  for (const [from, to] of [
+    ['/ja//evil.example', '/evil.example'],
+    ['/ja///evil.example/x', '/evil.example/x'],
+    ['/ja/\\evil.example', '/evil.example'],
+    ['/ja/\\\\evil.example', '/evil.example'],
+    ['/ja//\\/evil.example?x=1', '/evil.example?x=1'],
+    ['/ja/%2f%2fevil.example', '/%2f%2fevil.example'],
+    ['/ja/%5cevil.example', '/%5cevil.example'],
+    ['/ja/%09//evil.example', '/%09//evil.example'],
+    ['/ja//', '/'],
+  ] as const) {
+    const response = await get(from)
+    assert.equal(response.status, 301, from)
+    const location = response.headers.get('Location')!
+    assert.equal(location, to, from)
+    assert.match(location, /^\/(?![/\\])|^\/$/, from)
+  }
 })

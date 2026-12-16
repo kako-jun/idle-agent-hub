@@ -67,7 +67,11 @@ function resolveTag(tag: string): string {
   return marked ? out.replace(/^<([^\s>/]+)/, '<$1 data-i18n') : out
 }
 
-/** The finished HTML: pairs in text become two spans, pairs in tags become attributes. */
+/**
+ * The finished HTML: pairs in text become two spans, pairs in tags become attributes. Never throws and
+ * always ends: a marker that is not part of a whole pair (text from outside that carries one) is
+ * dropped as a plain character, and no marker is left in the result.
+ */
 export function resolve(page: string): string {
   if (!MARKS.test(page)) return page
   let out = ''
@@ -78,18 +82,24 @@ export function resolve(page: string): string {
     if (mark === -1 && tag === -1) break
     if (tag !== -1 && (mark === -1 || tag < mark)) {
       const end = page.indexOf('>', tag)
+      if (end === -1) break
       out += page.slice(at, tag) + resolveTag(page.slice(tag, end + 1))
       at = end + 1
       continue
     }
-    const end = page.indexOf(END, mark)
     const split = page.indexOf(JA, mark)
-    const english = page.slice(mark + 1, split)
-    const japanese = page.slice(split + 1, end)
+    const end = page.indexOf(END, mark)
+    const nextEn = page.indexOf(EN, mark + 1)
+    const whole = split !== -1 && end > split && (nextEn === -1 || nextEn > split)
+    if (!whole) {
+      out += page.slice(at, mark)
+      at = mark + 1
+      continue
+    }
     out +=
       page.slice(at, mark) +
-      `<span class="l-en">${english}</span><span class="l-ja" lang="ja">${japanese}</span>`
+      `<span class="l-en">${page.slice(mark + 1, split)}</span><span class="l-ja" lang="ja">${page.slice(split + 1, end)}</span>`
     at = end + 1
   }
-  return out + page.slice(at)
+  return (out + page.slice(at)).replace(/[\uE000-\uE002]/g, '')
 }

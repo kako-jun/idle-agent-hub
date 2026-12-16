@@ -76,8 +76,13 @@ app.get('/terms/', (c) => withQuery(c, '/terms'))
 // The Japanese pages of an earlier version (`/ja/`, `/ja/terms`) are the English addresses now: the
 // language is chosen on the page. Old links, bookmarks and search results keep working.
 const OLD_JA = (c: Context) => {
-  const rest = c.req.path.replace(/^\/ja/, '').replace(/\/+$/, '')
-  return withQuery(c, rest === '' ? '/' : rest)
+  // Whatever is left after `/ja` becomes one absolute path on this site: leading slashes and
+  // backslashes (`/ja//evil.example`) collapse to one `/`, so a `//host` address cannot come out.
+  // The path as sent (URL-parsed, still percent-encoded), not the decoded one: a decoded tab or
+  // newline would be dropped by the browser and could turn `/\t//host` into `///host`.
+  const rest = new URL(c.req.url).pathname.replace(/^\/ja/, '').replace(/\/+$/, '')
+  const path = ('/' + rest).replace(/[\u0000-\u0020\u007f]/g, '').replace(/^[\\/]+/, '/')
+  return withQuery(c, path)
 }
 app.get('/ja', OLD_JA)
 app.get('/ja/*', OLD_JA)
