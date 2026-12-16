@@ -23,7 +23,8 @@ import { createTestDb, markPoliciesRead, type SqliteD1 } from './helpers/sqlite-
 const MARKER = 'idle-agent-hub: taking this'
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
-const NOW = new Date('2026-12-10T12:00:00Z')
+// Taken from the clock: the pages are rendered at the real time, and a policy read hides after 72 hours.
+const NOW = new Date(Math.floor(Date.now() / 1000) * 1000)
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
 
 // ---- The marker line.
