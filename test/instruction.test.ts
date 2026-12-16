@@ -112,12 +112,14 @@ test('rule 2: the stop conditions are a list, and stopping, authorship and unrea
     2,
     '- the issue is closed, assigned to someone, already has an open pull request,',
     '- the project does not accept AI-generated contributions;',
-    'if there is no CONTRIBUTING, or you cannot read it, and you cannot tell whether one is required, ask me instead of guessing;',
+    '  - and you cannot tell whether a CLA or sign-off is required, ask me instead of guessing;',
     'or its text and the real state disagree',
     'draft a short question for the maintainer and show it to me, but do not post it;',
     'When you stop, report which condition stopped you,',
     'Do not work around it.',
-    "If I am the issue's author, my own claim comment or pull request on it does not count as someone else having taken it;",
+    "I am the issue's author only if the output of the command gh api user -q .login equals the login of the issue's author; if you cannot confirm that, treat me as someone else.",
+    'Every other claim line or pull request counts as a real prior claim, including one I made earlier;',
+    'The other conditions still apply to me as the author.',
   )
 })
 
