@@ -7,7 +7,7 @@ import { DEFAULT_SITE_ORIGIN } from '../src/config.ts'
 import { MERGE_TEMPLATE, publicTemplate } from '../src/instruction.ts'
 
 /** Bump when the text changes: the date the skill text was last changed. */
-export const SKILL_VERSION = '2026-12-16.3'
+export const SKILL_VERSION = '2026-12-16.4'
 if (!/^\d{4}-\d{2}-\d{2}(\.\d+)?$/.test(SKILL_VERSION))
   throw new Error('SKILL_VERSION: YYYY-MM-DD or YYYY-MM-DD.N')
 
