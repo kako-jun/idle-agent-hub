@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   judgePolicy,
@@ -202,4 +203,23 @@ test('policyUrl is built from the known path only', () => {
   assert.equal(policyUrl('o', 'r', '../x', 1), null)
   assert.equal(policyUrl('o', 'r', null, null), null)
   for (const path of POLICY_PATHS) assert.ok(policyUrl('o', 'r', path, null)?.endsWith(path))
+})
+
+// The repository's own files are read by the same judgement when it is collected. A sentence that
+// explains the site's rule (for example that a repository which turns AI away is not listed) must not
+// be read as a refusal, or this repository hides itself.
+test("this repository's own policy files are not read as a refusal", () => {
+  const root = new URL('../', import.meta.url)
+  const files = POLICY_PATHS.filter((path) => existsSync(new URL(path, root))).map((path) => ({
+    path,
+    text: readFileSync(new URL(path, root), 'utf8'),
+  }))
+  assert.ok(
+    files.some((file) => file.path === 'README.md'),
+    'README.md is read',
+  )
+  for (const file of files) {
+    assert.notEqual(judgePolicy([file]).state, 'prohibited', file.path)
+  }
+  assert.equal(judgePolicy(files).state, 'allowed')
 })

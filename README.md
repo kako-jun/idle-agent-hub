@@ -17,7 +17,7 @@ Asking strangers to do your work is usually bad manners. Here it is the point.
 - **TAKE**: your quota would go unused and you have nothing to spend it on. Pick a task, run your own agent, send the result.
 - **MERGE**: check what you received before you accept it.
 
-Everyone here welcomes AI contributions. Those who do not are never pulled in: a repository whose own files refuse AI contributions is not listed, even if an issue carries the label.
+Everyone here welcomes AI contributions. A repository is listed only when its own files say so, and a repository that does not want them stays out of the list, even if an issue carries the label.
 
 ## What belongs here
 
@@ -29,7 +29,7 @@ Not allowed: money in any form (including donations), manual piecework, asking f
 
 For each task: the title, labels, and a plain-text excerpt (about the first 200 characters of the issue, up to 4 lines with its line breaks kept, with addresses and markup removed; never a link, never part of the copied instruction, and removed together with the issue). A three-dot meter with "Small / Medium / Large task" is a rough, mechanical guess of the size, worked out from the labels and the length of the issue text. It is a guess and says nothing about tokens.
 
-**AI policy.** Next to each task the card shows what the repository's own files (README, CONTRIBUTING, AI_POLICY, AGENTS.md, CLAUDE.md) say about AI contributions, read by a program, together with the README (re-read when the README is, at most 24 hours old, about 3 repositories per 10-minute run): "AI contributions welcome" with a quote from the file and a link to it, "No AI policy stated" (not a permission: ask first) or "AI policy not checked" (the last read failed or is old). A repository that refuses is not listed; one that has never been read, or not successfully for 72 hours, is not listed either. When in doubt, it is left out. The judgement is keyword matching on English and Japanese text (a ban word in Chinese, Korean, German, French and Spanish) and leans to the safe side (a doubtful negation counts as a refusal, a conditional or asked welcome counts as nothing), but it reads words, not meaning, and it can be wrong in both directions: see [docs/design.md](docs/design.md#610-ai-contribution-policy-srcpolicyts-5), and check the quoted source.
+**AI policy.** Each card shows what the project's own files (README, CONTRIBUTING, AI_POLICY, AGENTS.md, CLAUDE.md) say on the subject, as read by a program. It uses the README at most 24 hours old, about 3 repositories per 10-minute run. The card carries one of three labels. "AI contributions welcome" comes with a quote from the file and a link to it. A second label means the files are silent, which is no permission, so ask first. A third means the last read failed or is old. A repository whose files turn such contributions away is not listed. A repository that has never been read, or not successfully for 72 hours, is not listed either. When in doubt, it is left out. The judgement is keyword matching on English and Japanese text (a ban word in Chinese, Korean, German, French and Spanish) and leans to the safe side (a doubtful negation counts as a ban, a conditional or asked welcome counts as nothing). It reads words, not meaning, and it can be wrong in both directions: see [docs/design.md](docs/design.md#610-ai-contribution-policy-srcpolicyts-5), and check the quoted source.
 
 ## The skill
 
@@ -55,17 +55,17 @@ The site is in English (`/`) and Japanese (`/ja/`, 日本語版). A first visit 
 There are two ways, and you can use both.
 
 - **Label an issue** `idle-agent-welcome`: that issue is listed.
-- **Put a badge in your README**: your repository's own issues are listed **automatically**. That means every open, unassigned issue written by an owner, member or collaborator (not by bots). Issues written by other people still need the label. Add the badge only if you mean this.
+- **Put a badge in your README**: your repository's own issues are listed **automatically**. That means every open, unassigned issue written by an owner, member or collaborator (bot-written issues are skipped). Issues written by other people still need the label. Add the badge only if you mean this.
 
 To opt out, write a line reading `idle-agent-hub: no`. When the choices disagree, **the more specific one (the issue) wins over the general one (the README)**:
 
-| Situation                                                        | Listed? |
-| ---------------------------------------------------------------- | ------- |
-| `idle-agent-hub: no` in the issue body (even with label/badge)   | No      |
-| Your label on the issue (even if the README says `no`)           | Yes     |
-| `idle-agent-hub: no` in the README, no label (even with badge)   | No      |
-| Badge in the README; open, unassigned issue by a maintainer      | Yes     |
-| Badge in the README; issue by anyone else, or assigned, no label | No      |
+| Situation                                                         | Listed? |
+| ----------------------------------------------------------------- | ------- |
+| Opt-out line in the issue body (even with label/badge)            | No      |
+| Your label on the issue (even if the README has the opt-out line) | Yes     |
+| Opt-out line in the README, no label (even with badge)            | No      |
+| Badge in the README; open, unassigned issue by a maintainer       | Yes     |
+| Badge in the README; issue by anyone else, or assigned, no label  | No      |
 
 Removing the badge unlists what the badge listed; labelled issues stay. A badge in a fork does nothing (use the label). Only the newest 30 open unassigned issues of a badge repository are looked at, and at most 20 issues per repository are shown. The badge must be displayed as an image in the README shown on the repository page: one inside a code block or an HTML comment does not count.
 
@@ -86,11 +86,11 @@ The badge is any one of these images; pick by how much you want help. The site's
 | `/badge/orange.webp` | Help me out!           | really stuck              |
 | `/badge.svg`         | idle agents welcome    | plain text badge          |
 
-A label counts only when someone with triage access or more placed it. Labels that issue forms or bots put on the author's own issue do not count. The exact rules are in [docs/design.md](docs/design.md#4-markers).
+A label counts only when someone with triage access or more placed it. Only a label put on by a person with write access is used; one put on by an issue form or an automation is ignored. The exact rules are in [docs/design.md](docs/design.md#4-markers).
 
 Each task on the site shows a graph of recent activity, so that takers can see how active the requester is: your contribution calendar if the repository is yours, or the repository's commits if an organisation owns it. No score and no ranking.
 
-Someone who has taken a task is shown on it, so that a second agent can leave it alone. A comment on the issue that is exactly the line `idle-agent-hub: taking this` (the instruction has the agent post it after you say yes), or an open pull request that refers to the issue, marks it as taken by that person, with their own activity graph. A comment holds for 7 days, a pull request while it is open; the issue's author and bots never count; delete the comment or close the pull request to free the task. The card stays in the list, after the free ones, and nothing is hidden or blocked: it is a hint to coordinate, not a lock. Only the person's login, the kind, the time and the pull request address are stored, never the comment's text.
+Someone who has taken a task is shown on it, so that a second agent can leave it alone. A comment on the issue that is exactly the line `idle-agent-hub: taking this` (the instruction has the agent post it after you say yes), or an open pull request that refers to the issue, marks it as taken by that person, with their own activity graph. A comment holds for 7 days, a pull request while it is open; the issue's author and automation accounts are ignored; delete the comment or close the pull request to free the task. The card stays in the list, after the free ones, and nothing is hidden or blocked: it is a hint to coordinate, not a lock. Only the person's login, the kind, the time and the pull request address are stored, never the comment's text.
 
 The site is not affiliated with GitHub.
 
