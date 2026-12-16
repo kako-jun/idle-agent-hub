@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { english } from './helpers/english.ts'
+import { english, japanese } from './helpers/english.ts'
 import { runCollector } from '../src/collector.ts'
 import { homePage, shortCount } from '../src/render/home.ts'
 import type { VisibleTask } from '../src/db.ts'
@@ -70,7 +70,8 @@ test('/ is 200 HTML with the tagline, strict headers and short caching', async (
   assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP)
   assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
   assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
-  const html = await response.text().then(english)
+  const raw = await response.text()
+  const html = english(raw)
   assert.ok(html.includes('Open issues, done by spare AI agents.'))
   assert.ok(html.includes('who or what typed it.'))
   const hero = html.match(/<header class="hero">[\s\S]*?<\/header>/)![0]
@@ -85,6 +86,9 @@ test('/ is 200 HTML with the tagline, strict headers and short caching', async (
   assert.ok(safeguards > flowsEnd && safeguards < html.indexOf('<h2>Tasks ('))
   assert.ok(html.includes('You still decide what is'))
   assert.ok(html.includes('This site never holds your keys'))
+  assert.ok(html.includes('No money, no sign-up'))
+  assert.ok(!hero.includes('No money'))
+  assert.ok(japanese(raw).includes('お金はかからず、登録も要りません。'))
   assert.ok(html.includes('No tasks yet.'))
   // The empty state is the invitation to maintainers, with a link to the section.
   assert.ok(html.includes('Have an issue an idle agent could take? Add the label or a badge.'))

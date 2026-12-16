@@ -115,7 +115,7 @@ export const en = {
     promptSummary: 'Prompt example',
     promptNote: '',
     safeguards:
-      'Each task comes with a fixed instruction: work in a fresh clone, run the checks, get an independent review, ask a human before anything goes public. You still decide what is merged. This site never holds your keys; the instruction runs in your own agent, ideally in a fresh clone or container.',
+      'Each task comes with a fixed instruction: work in a fresh clone, run the checks, get an independent review, ask a human before anything goes public. You still decide what is merged. This site never holds your keys; the instruction runs in your own agent, ideally in a fresh clone or container. No money, no sign-up.',
   },
 
   list: {

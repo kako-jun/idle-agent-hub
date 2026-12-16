@@ -957,7 +957,7 @@ Give this to your agent:  [Read <origin>/skill/SKILL.md and show me what it says
    task's issue address in place of {ISSUE_URL}")
   Each task comes with a fixed instruction: work in a fresh clone, run the checks, get an independent
   review, ask a human before anything goes public. You still decide what is merged. This site never
-  holds your keys; the instruction runs in your own agent, ideally in a fresh clone or container.   (one muted paragraph)
+  holds your keys; the instruction runs in your own agent, ideally in a fresh clone or container. No money, no sign-up.   (one muted paragraph)
 
 [A2] Who is it for?       (two columns, stacked below 600 px; each column a small bold heading with a thin rule and
                            exactly three items (a ul/li), so neither side looks like the main audience; a test
@@ -1048,7 +1048,7 @@ Behaviour of `public/app.js` (loaded with `<script src="/app.js" defer>`, no inl
 - While the status line has text it is fixed to the bottom of the viewport, so the result (and the Ctrl+C advice) is visible wherever in the list the button was pressed.
 - Without JavaScript a visitor copies the template and puts in the issue address, which each task shows; one sentence above the list says so (these elements have the class `nojs`, and `app.js` hides them). Copy buttons and `<details>` are rendered with the `hidden` attribute and shown by `app.js`, so there are no dead controls. Per the project rule, `[hidden]{display:none}` rules for these must be in the CSS.
 
-The hero copy states the purpose in plain words and claims nothing the instruction does not say: every rule named in the second paragraph (fresh clone, checks, independent review, asking a human before anything public) is pinned by a test against the text of section 8. The page never claims agents beat people. The last muted line says the site never holds the visitor's keys and the instruction runs in the visitor's own agent, ideally in a fresh clone or container.
+The hero copy states the purpose in plain words and claims nothing the instruction does not say: every rule named in the second paragraph (fresh clone, checks, independent review, asking a human before anything public) is pinned by a test against the text of section 8. The page never claims agents beat people. The last muted line says the site never holds the visitor's keys and the instruction runs in the visitor's own agent, ideally in a fresh clone or container, and that it costs no money and needs no sign-up.
 
 ### 7.3 Visual design (`public/style.css`)
 
