@@ -667,3 +667,67 @@ test('/ja/ redirects always lead to an absolute path on this site', async () => 
     assert.match(location, /^\/(?![/\\])|^\/$/, from)
   }
 })
+
+test('resolve is linear and gives the output of the simple form for any mix of markers', async () => {
+  const { referenceResolve } = await import('./helpers/resolve-reference.ts')
+  const [E, J, D] = ['', '', '']
+  const pieces = [E, J, D, '<', '>', 'a', ' ', '<p x="', '">', `${E}x${J}y${D}`, '</p>', '"']
+  // Small mixes, exhaustively by seed: same output as the simple form.
+  let seed = 12345
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
+  for (let n = 0; n < 3000; n++) {
+    const length = next() % 14
+    let page = ''
+    for (let i = 0; i < length; i++) page += pieces[next() % pieces.length]
+    assert.equal(resolve(page), referenceResolve(page), JSON.stringify(page))
+  }
+  const ok = `<p title="${pair('A', 'B')}">${pair('x', 'y')} ${pair('<b>1</b>', '<i>2</i>')}</p>`
+  assert.equal(resolve(ok), referenceResolve(ok))
+  // Large inputs finish quickly (the simple form takes about a minute for 200000).
+  const N = 200000
+  for (const page of [
+    E.repeat(N),
+    J.repeat(N),
+    D.repeat(N),
+    (E + J).repeat(N / 2),
+    (E + J + D).repeat(N / 3),
+    E.repeat(N / 2) + J + D.repeat(N / 2),
+    `${E}a${E}b`.repeat(N / 4) + J,
+    '<'.repeat(N),
+    `<p>${E.repeat(N)}`,
+    `<p x="${E.repeat(N)}">`,
+    '<p>'.repeat(N / 4) + E,
+  ]) {
+    const started = performance.now()
+    const out = resolve(`<p>${page}</p>`)
+    assert.ok(performance.now() - started < 1000, `${page.slice(0, 8)} took too long`)
+    assert.ok(!/[-]/.test(out))
+  }
+  // Large and still the same output as the simple form, where that form is fast enough.
+  for (const page of [
+    (E + J + D).repeat(300),
+    E.repeat(500) + J + D.repeat(500),
+    (E + J).repeat(400),
+  ]) {
+    assert.equal(resolve(page), referenceResolve(page))
+  }
+})
+
+test('every redirect from /ja/ starts with one slash and has no backslash, control character or space', async () => {
+  for (const from of [
+    '/ja//evil.example',
+    '/ja/\\evil',
+    '/ja/%09//evil.example',
+    '/ja/%0a//evil.example',
+    '/ja/%20//evil.example',
+    '/ja/%5c%5cevil',
+    '/ja/./\\//evil',
+    '/ja/\t//evil',
+  ]) {
+    const response = await get(from)
+    assert.equal(response.status, 301, from)
+    const location = response.headers.get('Location')!
+    assert.match(location, /^\/(?![/\\])/, from)
+    assert.ok(!/[\\\u0000- \u007f]/.test(location), from)
+  }
+})

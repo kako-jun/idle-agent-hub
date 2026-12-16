@@ -13,7 +13,6 @@ const EN = ''
 const JA = ''
 const END = ''
 const MARKS = /[-]/
-const PAIR = /([^]*)([^]*)/g
 
 /** One text in both languages. Equal texts (numbers, names) and empty ones stay plain. */
 export function pair(english: string, japanese: string): string {
@@ -22,9 +21,41 @@ export function pair(english: string, japanese: string): string {
 
 /** The text of one language from a text that may hold pairs. */
 export function pick(text: string, lang: Lang): string {
-  return MARKS.test(text)
-    ? text.replace(PAIR, (_, e: string, j: string) => (lang === 'en' ? e : j))
-    : text
+  if (!MARKS.test(text)) return text
+  // The same as replacing /E(...)J(...)END/ by one half, in one pass: a regular expression would
+  // search to the end of the text from every E that has no partner, which is slow for a long text
+  // that holds many of them (text from outside can).
+  const finder = (char: string) => {
+    let hit = -2
+    return (from: number): number => {
+      if (hit === -1) return -1
+      if (hit < from) hit = text.indexOf(char, from)
+      return hit
+    }
+  }
+  const nextEn = finder(EN)
+  const nextJa = finder(JA)
+  const nextEnd = finder(END)
+  let out = ''
+  let at = 0
+  let from = 0
+  for (;;) {
+    const open = nextEn(from)
+    if (open === -1) break
+    const split = nextJa(open)
+    if (split === -1) break
+    const end = nextEnd(split)
+    if (end === -1) {
+      // No END after this J: no pair can start before it either.
+      from = split + 1
+      continue
+    }
+    out +=
+      text.slice(at, open) +
+      (lang === 'en' ? text.slice(open + 1, split) : text.slice(split + 1, end))
+    at = from = end + 1
+  }
+  return out + text.slice(at)
 }
 
 export const hasPair = (text: string): boolean => text.includes(EN)
@@ -74,23 +105,38 @@ function resolveTag(tag: string): string {
  */
 export function resolve(page: string): string {
   if (!MARKS.test(page)) return page
+  // Every search below only moves forward, so each character is searched for at most once over the
+  // whole page: the remembered hit (or the fact that there is none) answers the next search too.
+  const finder = (char: string) => {
+    let hit = -2
+    return (from: number): number => {
+      if (hit === -1) return -1
+      if (hit < from) hit = page.indexOf(char, from)
+      return hit
+    }
+  }
+  const nextTag = finder('<')
+  const nextTagEnd = finder('>')
+  const nextEn = finder(EN)
+  const nextJa = finder(JA)
+  const nextEnd = finder(END)
   let out = ''
   let at = 0
   while (at < page.length) {
-    const tag = page.indexOf('<', at)
-    const mark = page.indexOf(EN, at)
+    const tag = nextTag(at)
+    const mark = nextEn(at)
     if (mark === -1 && tag === -1) break
     if (tag !== -1 && (mark === -1 || tag < mark)) {
-      const end = page.indexOf('>', tag)
+      const end = nextTagEnd(tag)
       if (end === -1) break
       out += page.slice(at, tag) + resolveTag(page.slice(tag, end + 1))
       at = end + 1
       continue
     }
-    const split = page.indexOf(JA, mark)
-    const end = page.indexOf(END, mark)
-    const nextEn = page.indexOf(EN, mark + 1)
-    const whole = split !== -1 && end > split && (nextEn === -1 || nextEn > split)
+    const split = nextJa(mark)
+    const end = nextEnd(mark)
+    const following = nextEn(mark + 1)
+    const whole = split !== -1 && end > split && (following === -1 || following > split)
     if (!whole) {
       out += page.slice(at, mark)
       at = mark + 1
