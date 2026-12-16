@@ -63,8 +63,14 @@ test('the signature is exactly owner, name, number, origin (no title)', () => {
   assert.equal(buildInstruction.length, 4)
 })
 
+/** The rule's own line plus any lines that follow it (a list) up to the next numbered rule. */
 function rule(number: number): string {
-  return INSTRUCTION_TEMPLATE.split('\n').find((line) => line.startsWith(`${number}. `)) ?? ''
+  const lines = INSTRUCTION_TEMPLATE.split('\n')
+  const start = lines.findIndex((line) => line.startsWith(`${number}. `))
+  if (start < 0) return ''
+  let end = start + 1
+  while (end < lines.length && !/^\d+\. /.test(lines[end]!)) end++
+  return lines.slice(start, end).join('\n')
 }
 
 function assertRule(number: number, ...sentences: string[]): void {
@@ -82,7 +88,8 @@ test('rule 3: a sandbox gets only the network settings it needs, never credentia
 test("rule 2: stop at someone else's claim, and claim by one comment line after my yes", () => {
   assertRule(
     2,
-    "Also stop and tell me if someone other than the issue's author has already taken it:",
+    'Stop and tell me if any of these is true:',
+    "- someone other than the issue's author has already taken it:",
     'a comment of theirs on the issue that is exactly the line "idle-agent-hub: taking this" and is less than 7 days old,',
     'or an open pull request of theirs that refers to the issue.',
     'If nothing stops you, ask me whether you should start.',
@@ -95,6 +102,22 @@ test("rule 2: stop at someone else's claim, and claim by one comment line after 
     7,
     'Do not fork, push, comment or open the pull request until I explicitly say yes.',
     'The one exception is the claim comment of rule 2, which my yes to starting covers.',
+  )
+})
+
+test('rule 2: the stop conditions are a list, and stopping, authorship and unreadable CONTRIBUTING are covered', () => {
+  const lines = rule(2).split('\n')
+  assert.ok(lines.filter((line) => line.startsWith('- ')).length >= 5)
+  assertRule(
+    2,
+    '- the issue is closed, assigned to someone, already has an open pull request,',
+    '- the project does not accept AI-generated contributions;',
+    'if there is no CONTRIBUTING, or you cannot read it, and you cannot tell whether one is required, ask me instead of guessing;',
+    'or its text and the real state disagree',
+    'draft a short question for the maintainer and show it to me, but do not post it;',
+    'When you stop, report which condition stopped you,',
+    'Do not work around it.',
+    "If I am the issue's author, my own claim comment or pull request on it does not count as someone else having taken it;",
   )
 })
 
