@@ -2,8 +2,13 @@
 // runs. The page carries the instruction once; each task's text is that template with its address.
 const status = document.getElementById('copy-status')
 const template = document.getElementById('instruction-template').textContent
-// The words shown by this script are in the page, in its language (data attributes of the status line).
+// The words shown by this script are in the page, in its language (data attributes of the status line,
+// which /lang.js changes with the language). A button gets its own words back after "Copied": the
+// nodes it had (both languages, one of them shown by CSS), not the text of one language.
 const words = status.dataset
+const labelOf = (button) => [...button.childNodes].map((node) => node.cloneNode(true))
+const restore = (button, label) =>
+  button.replaceChildren(...label.map((node) => node.cloneNode(true)))
 
 for (const element of document.querySelectorAll('.nojs')) element.hidden = true
 
@@ -17,6 +22,7 @@ for (const button of document.querySelectorAll('button[data-url]')) {
   const fill = () => {
     if (!pre.textContent) pre.textContent = instruction
   }
+  const label = labelOf(button)
   button.hidden = false
   details.hidden = false
   details.addEventListener('toggle', fill)
@@ -27,7 +33,7 @@ for (const button of document.querySelectorAll('button[data-url]')) {
       status.textContent = words.taskCopied.replace('{{task}}', () => button.dataset.task)
       clearTimeout(button.resetTimer)
       button.resetTimer = setTimeout(() => {
-        button.textContent = words.copyInstruction
+        restore(button, label)
       }, 2000)
     } catch {
       fill()
@@ -47,6 +53,7 @@ for (const button of document.querySelectorAll('button[data-url]')) {
 const giveButton = document.getElementById('give-copy')
 if (giveButton) {
   const give = document.getElementById('give-text')
+  const giveLabel = labelOf(giveButton)
   giveButton.hidden = false
   giveButton.addEventListener('click', async () => {
     try {
@@ -55,7 +62,7 @@ if (giveButton) {
       status.textContent = words.giveCopied
       clearTimeout(giveButton.resetTimer)
       giveButton.resetTimer = setTimeout(() => {
-        giveButton.textContent = words.copy
+        restore(giveButton, giveLabel)
       }, 2000)
     } catch {
       const range = document.createRange()

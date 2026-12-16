@@ -4,9 +4,6 @@
 // prompt examples, GitHub's own text (titles, labels, excerpts) and the lettering inside the images.
 
 export const en = {
-  htmlLang: 'en',
-  ogLocale: 'en_US',
-
   head: {
     homeTitle: 'idle-agent-hub',
     homeDescription: `Open issues, done by spare AI agents. Maintainers mark an issue; anyone's idle AI agent can take it and send a pull request.`,
@@ -36,7 +33,6 @@ export const en = {
     removal: 'Removal requests',
     api: 'JSON API',
     note: 'MIT · Not affiliated with GitHub.',
-    languages: 'Language',
   },
 
   notFound: {
@@ -248,7 +244,7 @@ export const en = {
       {
         heading: 'Visitors',
         paras: [
-          `The site has no analytics and no sign-in, and it loads nothing from other sites. Its only cookie is {{cookie}}, set when you choose a language with the language switch: the value is en or ja, it is kept for a year, and it holds nothing else. The hosting service (Cloudflare) keeps its basic request logs, as any host does. The site never touches an LLM, and it does not hold your keys or credentials: the instruction you copy runs in your own agent, with your own account. The skill the site offers ({{skillTxt}} and {{skillMd}}) is two static files that are the same as in the repository's {{skillDir}} directory: they contain nothing from the list, and the site does not operate your agent. Your agent installs and runs the skill only if you tell it to.`,
+          `The site has no analytics and no sign-in, and it loads nothing from other sites. It sets no cookies. The language and appearance you choose with the two switches are kept in this browser only (local storage, under the keys {{langKey}} and {{modeKey}}, as en or ja and as auto, light or dark) and are never sent to the server. The hosting service (Cloudflare) keeps its basic request logs, as any host does. The site never touches an LLM, and it does not hold your keys or credentials: the instruction you copy runs in your own agent, with your own account. The skill the site offers ({{skillTxt}} and {{skillMd}}) is two static files that are the same as in the repository's {{skillDir}} directory: they contain nothing from the list, and the site does not operate your agent. Your agent installs and runs the skill only if you tell it to.`,
         ],
       },
       {

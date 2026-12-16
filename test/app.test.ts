@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { english } from './helpers/english.ts'
 import { runCollector } from '../src/collector.ts'
 import { homePage, shortCount } from '../src/render/home.ts'
 import type { VisibleTask } from '../src/db.ts'
@@ -55,7 +56,7 @@ const unescape = (text: string) =>
 const count = (haystack: string, needle: string) => haystack.split(needle).length - 1
 
 // theme.js sets the colour mode before the first paint; lang.js (deferred) is the language switch.
-const SCRIPTS = ['<script src="/theme.js">', '<script src="/lang.js" defer>']
+const SCRIPTS = ['<script src="/theme.js">', '<script src="/lang.js">']
 
 const HTML_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; " +
@@ -69,7 +70,7 @@ test('/ is 200 HTML with the tagline, strict headers and short caching', async (
   assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP)
   assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
   assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
-  const html = await response.text()
+  const html = await response.text().then(english)
   assert.ok(html.includes('Open issues, done by spare AI agents.'))
   assert.ok(html.includes('who or what typed it.'))
   const hero = html.match(/<header class="hero">[\s\S]*?<\/header>/)![0]
@@ -93,7 +94,7 @@ test('/ is 200 HTML with the tagline, strict headers and short caching', async (
 })
 
 test('/ escapes hostile text and has no inline script or style, and no forms', async () => {
-  const html = await (await app.request('/', {}, await withTasks())).text()
+  const html = await (await app.request('/', {}, await withTasks())).text().then(english)
   assert.ok(html.includes(ESCAPED))
   assert.ok(!html.includes('<img src=x'))
   assert.ok(!html.includes('<script>l'))
@@ -106,7 +107,7 @@ test('/ escapes hostile text and has no inline script or style, and no forms', a
 })
 
 test('/ prints the template once; each task carries only its address', async () => {
-  const html = await (await app.request('/', {}, await withTasks())).text()
+  const html = await (await app.request('/', {}, await withTasks())).text().then(english)
   assert.equal(count(unescape(html), publicTemplate(ORIGIN)), 1)
   assert.equal(count(unescape(html), 'I want to contribute to this issue'), 1)
   const template = unescape(html.match(/<pre id="instruction-template">([\s\S]*?)<\/pre>/)![1]!)
@@ -161,7 +162,7 @@ test('/ stays small and quick to render with 200 tasks', async () => {
     }
   })
   const page = homePage({ tasks, lastRun: null, siteOrigin: ORIGIN, now: new Date() })
-  const html = String(await page)
+  const html = english(await page)
   // Each graph is on the page in two palettes (#37), hence the room.
   assert.ok(Buffer.byteLength(html) < 700_000, `${Buffer.byteLength(html)} bytes`)
 })
@@ -169,7 +170,7 @@ test('/ stays small and quick to render with 200 tasks', async () => {
 test('/ shows the four mascots and a README snippet for each, plus the text badge', async () => {
   const { existsSync } = await import('node:fs')
   const { findBadge } = await import('../src/markers.ts')
-  const html = await (await app.request('/', {}, env())).text()
+  const html = await (await app.request('/', {}, env())).text().then(english)
   const snippets = unescape(html).match(/<a href="[^"]*"><img src="[^"]*" width="160"[^>]*><\/a>/g)!
   assert.equal(snippets.length, 4)
   for (const [i, id] of ['mint', 'silver', 'navy', 'orange'].entries()) {
@@ -192,7 +193,7 @@ test('/ shows the four mascots and a README snippet for each, plus the text badg
 
 test('/ has the artwork with the name as text on it, and says it is not affiliated', async () => {
   const { existsSync } = await import('node:fs')
-  const html = await (await app.request('/', {}, env())).text()
+  const html = await (await app.request('/', {}, env())).text().then(english)
   const header = html.match(/<header[\s\S]*?<\/header>/)![0]
   assert.match(header, /alt="Four mascots[^"]+"/)
   assert.match(header, /<h1>idle-agent-hub<\/h1>/)
@@ -215,7 +216,7 @@ test('a task shows the mascot of its repository; the text badge shows only the m
     const source = new FakeSource([issue({ id: 1 })])
     source.readmeFor = () => found(`![w](${ORIGIN}/${path})`)
     await runCollector(db, source, new Date(), { siteOrigin: ORIGIN })
-    const html = await (await app.request('/', {}, env(db))).text()
+    const html = await (await app.request('/', {}, env(db))).text().then(english)
     const row = html.match(/<li class="task">[\s\S]*?<\/li>/)![0]
     assert.ok(row.includes('welcomes agents</span>'))
     if (mascot) {
@@ -240,7 +241,7 @@ test('a badge-listed task says how it was listed', async () => {
   source.readmeFor = () => found(BADGE_README)
   source.issuesFor = () => [ownIssue(2)]
   await runCollector(db, source, new Date(), { siteOrigin: ORIGIN })
-  const html = await (await app.request('/', {}, env(db))).text()
+  const html = await (await app.request('/', {}, env(db))).text().then(english)
   assert.match(html, /opened \d+ days ago, listed by the README badge/)
   const json = (await (await app.request('/api/tasks.json', {}, env(db))).json()) as any
   assert.deepEqual(
@@ -253,7 +254,7 @@ test('a badge-listed task says how it was listed', async () => {
 })
 
 test('the page explains what a badge does, next to every snippet, and what wins', async () => {
-  const text = (await (await app.request('/', {}, env())).text()).replace(/\s+/g, ' ')
+  const text = (await (await app.request('/', {}, env())).text().then(english)).replace(/\s+/g, ' ')
   // Four mascots and the plain text badge.
   assert.equal(count(text, 'Adding this lists your own open, unassigned issues:'), 5)
   assert.ok(text.includes('plain text badge. Adding this lists your own open, unassigned issues:'))
@@ -311,7 +312,7 @@ test('/api/tasks.json has the specified shape and each instruction its own URL o
     response.headers.get('Content-Security-Policy'),
     "default-src 'none'; frame-ancestors 'none'",
   )
-  const text = await response.text()
+  const text = await response.text().then(english)
   assert.ok(!text.includes(TOKEN))
   const body = JSON.parse(text)
   assert.deepEqual(Object.keys(body), ['generated_at', 'last_run', 'instruction_template', 'tasks'])
@@ -361,7 +362,7 @@ test('an unknown page path is a 404 page in the site style that links home', asy
     assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP, path)
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff', path)
     assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin', path)
-    const body = await response.text()
+    const body = await response.text().then(english)
     assert.match(body, /<link rel="stylesheet" href="\/style.css" \/>/, path)
     assert.match(body, /Page not found/, path)
     assert.match(body, /<a href="\/">/, path)
@@ -408,7 +409,7 @@ test('a database failure answers 500 without details', async (t) => {
   db.raw.exec('DROP TABLE tasks')
   const response = await app.request('/', {}, env(db))
   assert.equal(response.status, 500)
-  assert.equal(await response.text(), 'Internal error')
+  assert.equal(await response.text().then(english), 'Internal error')
   assert.equal(response.headers.get('Cache-Control'), 'no-store')
 })
 
@@ -434,6 +435,8 @@ test('app.js: a refused copy selects the instruction, and the late toggle keeps 
     hidden: true,
     dataset: { url: 'https://github.com/o/n/issues/1', task: 'o/n#1' },
     closest: () => ({ querySelector: () => details }),
+    childNodes: [],
+    replaceChildren() {},
     addEventListener: on,
   }
   const status = {
@@ -475,7 +478,7 @@ test('every page has the same GitHub-style footer; the mark is decoration beside
   const pages = ['/', '/terms', '/no-such-page']
   const footers: string[] = []
   for (const path of pages) {
-    const body = await (await app.request(path, {}, env())).text()
+    const body = await (await app.request(path, {}, env())).text().then(english)
     // the language links point at the page's own twin, so they differ from page to page (own test below)
     const footer = body
       .match(/<footer>[\s\S]*?<\/footer>/)![0]
@@ -502,7 +505,7 @@ test('every page has the same GitHub-style footer; the mark is decoration beside
     assert.match(tag, /rel="noopener noreferrer"/, tag)
   }
   assert.ok(footer.includes('MIT · Not affiliated with GitHub.'))
-  const terms = await (await app.request('/terms', {}, env())).text()
+  const terms = await (await app.request('/terms', {}, env())).text().then(english)
   assert.match(terms, /titles,\s+labels\s+and\s+languages\s+are\s+untrusted data/)
 })
 
@@ -511,7 +514,7 @@ test('/terms is a page in the site style, linked from the footer, with working l
   assert.equal(response.status, 200)
   assert.match(response.headers.get('Content-Type')!, /^text\/html/)
   assert.equal(response.headers.get('Content-Security-Policy'), HTML_CSP)
-  const body = await response.text()
+  const body = await response.text().then(english)
   assert.match(body, /<link rel="stylesheet" href="\/style.css" \/>/)
   assert.deepEqual(body.match(/<script[^>]*>/g), SCRIPTS)
   for (const fact of [
@@ -546,7 +549,7 @@ test('/terms is a page in the site style, linked from the footer, with working l
   assert.equal(slash.headers.get('Location'), '/terms')
   assert.equal((await app.request('/terms', { method: 'HEAD' }, env())).status, 200)
 
-  const home = await (await app.request('/', {}, env())).text()
+  const home = await (await app.request('/', {}, env())).text().then(english)
   assert.match(home, /<a href="\/terms">Terms &amp; privacy<\/a>/)
   assert.match(home, /never holds your keys/)
   assert.match(home, /fresh\s+clone or container/)
@@ -554,8 +557,8 @@ test('/terms is a page in the site style, linked from the footer, with working l
 
 test('links that leave the site open in a new tab with a hint; site links do not', async () => {
   const pages = [
-    await (await app.request('/', {}, await withTasks())).text(),
-    await (await app.request('/terms', {}, env())).text(),
+    await (await app.request('/', {}, await withTasks())).text().then(english),
+    await (await app.request('/terms', {}, env())).text().then(english),
   ]
   let outbound = 0
   for (const page of pages) {
@@ -587,7 +590,7 @@ test('links that leave the site open in a new tab with a hint; site links do not
 })
 
 test('task facts have GitHub-style icons with a spoken meaning; large counts are short', async () => {
-  const html = await (await app.request('/', {}, await withTasks())).text()
+  const html = await (await app.request('/', {}, await withTasks())).text().then(english)
   const tasks = html.match(/<li class="task">/g)!.length
   assert.ok(tasks > 0)
   // one definition of each icon per page, aria-hidden uses with the text beside them
@@ -655,12 +658,12 @@ test('every language colour class in LANGUAGE_CLASS exists in style.css with the
 })
 
 test('the terms page defines no unused icon symbols', async () => {
-  const html = await (await app.request('/terms', {}, env())).text()
+  const html = await (await app.request('/terms', {}, env())).text().then(english)
   assert.ok(!html.includes('id="icon-star"') && !html.includes('id="icon-comment"'))
 })
 
 test('/ has a Who is it for? section with two columns of the same number of items', async () => {
-  const html = await (await app.request('/', {}, env())).text()
+  const html = await (await app.request('/', {}, env())).text().then(english)
   const whoAt = html.indexOf('<h2>Who is it for?</h2>')
   assert.ok(html.indexOf('</header>') < whoAt && whoAt < html.indexOf('<h2>How it works</h2>'))
   const section = html.match(/<section class="who">[\s\S]*?<\/section>/)![0]
@@ -679,7 +682,7 @@ test('/ has a Who is it for? section with two columns of the same number of item
 
 test('/ shows How it works as three picture cards with closed prompt examples', async () => {
   const { existsSync, readFileSync } = await import('node:fs')
-  const html = await (await app.request('/', {}, env())).text()
+  const html = await (await app.request('/', {}, env())).text().then(english)
   const section = html.match(/<ol class="flows">[\s\S]*?<\/ol>/)![0]
   const cards = section.match(/<li class="flow">[\s\S]*?<\/li>/g)!
   assert.equal(cards.length, 3)
@@ -744,7 +747,7 @@ test('the colour mode: both palettes, theme.js first in head, one switch on ever
   const script = readFileSync(new URL('../public/theme.js', import.meta.url), 'utf8')
   assert.ok(script.includes('localStorage') && script.includes('colorMode'))
   for (const path of ['/', '/terms', '/nowhere']) {
-    const body = await (await app.request(path, {}, await withTasks())).text()
+    const body = await (await app.request(path, {}, await withTasks())).text().then(english)
     assert.match(body, /<html lang="en" data-color-mode="auto">/, path)
     assert.match(body, /<meta name="color-scheme" content="dark light" \/>/, path)
     const head = body.slice(0, body.indexOf('</head>'))

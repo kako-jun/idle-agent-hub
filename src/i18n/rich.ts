@@ -1,5 +1,7 @@
 import { html, raw } from 'hono/html'
 import type { HtmlEscapedString } from 'hono/utils/html'
+import { hasPair, pick } from './bilingual.ts'
+import type { Lang } from './lang.ts'
 
 export type Rich = HtmlEscapedString | Promise<HtmlEscapedString>
 export type Part = string | Rich
@@ -21,6 +23,23 @@ const escapeText = (text: string) =>
  * the renderer. A name without a part throws, so a typo cannot ship.
  */
 export function rich(template: string, parts: Record<string, Part> = {}): Rich {
+  // A text in both languages: each language gets the parts as they read in that language, and the
+  // two results are put together as one pair again (src/i18n/bilingual.ts).
+  if (hasPair(template)) {
+    const one = (lang: Lang) =>
+      String(
+        rich(
+          pick(template, lang),
+          Object.fromEntries(
+            Object.entries(parts).map(([name, part]) => [
+              name,
+              typeof part === 'string' ? pick(part, lang) : raw(pick(String(part), lang)),
+            ]),
+          ),
+        ),
+      )
+    return raw(`\uE000${one('en')}\uE001${one('ja')}\uE002`)
+  }
   const pieces: Part[] = []
   let last = 0
   for (const match of template.matchAll(PLACEHOLDER)) {

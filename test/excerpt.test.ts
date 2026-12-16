@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { english } from './helpers/english.ts'
 import { runCollector } from '../src/collector.ts'
 import { EXCERPT_LENGTH, makeExcerpt } from '../src/excerpt.ts'
 import type { VisibleTask } from '../src/db.ts'
@@ -361,7 +362,7 @@ const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8'
 const count = (text: string, part: string) => text.split(part).length - 1
 
 const page = async (t: VisibleTask) =>
-  String(
+  english(
     await homePage({
       tasks: [t],
       lastRun: null,
@@ -472,7 +473,7 @@ test('the excerpt never reaches the instruction, the template or the JSON', asyn
   const source = new FakeSource([issue({ id: 1, patch })])
   await runCollector(db, source, at(0))
   assert.equal(stored(db)[0]!.excerpt, secret)
-  const html = String(
+  const html = english(
     await homePage({
       tasks: await listVisibleTasks(db, at(MINUTE)),
       lastRun: null,
@@ -488,7 +489,9 @@ test('the excerpt never reaches the instruction, the template or the JSON', asyn
   assert.ok(!template.includes('EXCERPT-MARKER'))
   const json = await (
     await app.request('/api/tasks.json', {}, { DB: db, SITE_ORIGIN: ORIGIN })
-  ).text()
+  )
+    .text()
+    .then(english)
   assert.ok(!json.includes('EXCERPT-MARKER'))
   void labeled
 })
@@ -496,7 +499,9 @@ test('the excerpt never reaches the instruction, the template or the JSON', asyn
 test('the terms page says what is stored: the excerpt, the guess and their removal', async () => {
   const html = await (
     await app.request('/terms', {}, { DB: createTestDb(), SITE_ORIGIN: ORIGIN })
-  ).text()
+  )
+    .text()
+    .then(english)
   assert.match(html, /about 200\s+characters of plain text/)
   assert.match(html, /rough size guess/)
   assert.match(html, /removed together with the issue/)

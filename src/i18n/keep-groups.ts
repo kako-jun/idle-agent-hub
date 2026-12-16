@@ -1,5 +1,6 @@
 import { raw } from 'hono/html'
 import type { HtmlEscapedString } from 'hono/utils/html'
+import { hasPair, pick } from './bilingual.ts'
 
 /** The longest group (brackets and the particle after it included) kept whole; a longer one wraps as usual, so it cannot overflow a narrow screen. */
 export const MAX_GROUP = 22
@@ -14,6 +15,11 @@ const escapeText = (text: string) =>
  * group come out as plain text.
  */
 export function keepGroups(text: string): HtmlEscapedString {
+  // A text in both languages (src/i18n/bilingual.ts): the groups are kept in the Japanese half.
+  if (hasPair(text)) {
+    const japanese = keepGroups(pick(text, 'ja'))
+    return raw(`\uE000${escapeText(pick(text, 'en'))}\uE001${japanese}\uE002`)
+  }
   let out = ''
   let plain = 0
   let i = 0

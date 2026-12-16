@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { english } from './helpers/english.ts'
 import { runCollector } from '../src/collector.ts'
 import { GraphQLSource } from '../src/github/graphql.ts'
 import { SourceError, type GraphSource, type UserGraphs } from '../src/github/source.ts'
@@ -59,7 +60,7 @@ const taskCount = (db: SqliteD1) =>
 
 const request = (db: SqliteD1, path: string) =>
   app.request(path, {}, { DB: db, SITE_ORIGIN: ORIGIN })
-const page = async (db: SqliteD1) => (await request(db, '/')).text()
+const page = async (db: SqliteD1) => (await request(db, '/')).text().then(english)
 
 test('a user gets their own graph, an organisation the repository commits, labelled so', async () => {
   const db = await listed()
@@ -81,15 +82,15 @@ test('a user gets their own graph, an organisation the repository commits, label
 test('the graph has a light palette on ?theme=light and the dark one otherwise', async () => {
   const db = await listed()
   await runGraphCollector(db, new FakeGraphs(), NOW)
-  const dark = await (await request(db, '/graph/alice.svg')).text()
+  const dark = await (await request(db, '/graph/alice.svg')).text().then(english)
   const light = await request(db, '/graph/alice.svg?theme=light')
   assert.equal(light.status, 200)
   assert.equal(light.headers.get('Content-Type'), 'image/svg+xml; charset=utf-8')
   assert.equal(light.headers.get('Cache-Control'), 'public, max-age=3600')
-  const lightText = await light.text()
+  const lightText = await light.text().then(english)
   assert.ok(lightText.includes('#ebedf0') && !lightText.includes('#151b23'))
   assert.ok(dark.includes('#151b23') && !dark.includes('#ebedf0'))
-  assert.equal(await (await request(db, '/graph/alice.svg?theme=other')).text(), dark)
+  assert.equal(await (await request(db, '/graph/alice.svg?theme=other')).text().then(english), dark)
   assert.ok(graphSvg('0124', 53, 'light').includes('#116329'))
 })
 
@@ -211,10 +212,10 @@ test('the SVG route serves squares only, with the strict headers', async () => {
     response.headers.get('Content-Security-Policy'),
     "default-src 'none'; frame-ancestors 'none'",
   )
-  const svg = await response.text()
+  const svg = await response.text().then(english)
   assert.equal(svg.split('<rect').length - 1, 364)
   assert.ok(!/style|<text|<script|href/.test(svg))
-  const half = await (await request(db, '/graph/alice.svg?weeks=26')).text()
+  const half = await (await request(db, '/graph/alice.svg?weeks=26')).text().then(english)
   assert.equal(half.split('<rect').length - 1, 182)
   for (const path of ['/graph/Alice.svg', '/graph/nobody.svg', '/graph/acme/...svg', '/graph/a']) {
     assert.equal((await request(db, path)).status, 404, path)

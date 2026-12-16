@@ -1,5 +1,7 @@
 import { html, raw } from 'hono/html'
-import { dict, type Lang } from '../i18n/index.ts'
+import { bilingual } from '../i18n/bilingual.ts'
+import { en } from '../i18n/en.ts'
+import { ja } from '../i18n/ja.ts'
 import type { Html } from './layout.ts'
 import { CHECK } from './theme-switch.ts'
 
@@ -9,19 +11,18 @@ const GLOBE =
 
 /**
  * The language switch, built like the appearance switch: a globe button opening three radio items
- * (browser language, English, Japanese). The labels of the two languages are written in their own
+ * (browser language, English, Japanese). The names of the two languages are written in their own
  * language and never translated; "Browser language" is in the language of the page. Both parts start
- * hidden and are shown by /lang.js; without JavaScript the footer links do the job. `paths` are the
- * addresses of this page in each language, which /lang.js goes to after the choice is saved.
+ * hidden and are shown by /lang.js; without JavaScript the page stays English.
  */
-export function langSwitch(lang: Lang, paths: Record<Lang, string>): Html {
-  const t = dict(lang).language
+export function langSwitch(): Html {
+  const t = bilingual.language
   const items = [
-    ['auto', t.auto, lang],
-    ['en', dict('en').language.en, 'en'],
-    ['ja', dict('ja').language.ja, 'ja'],
+    ['auto', t.auto, null],
+    ['en', en.language.en, 'en'],
+    ['ja', ja.language.ja, 'ja'],
   ] as const
-  return html`<div class="lang-switch" id="lang-switch" data-en="${paths.en}" data-ja="${paths.ja}">
+  return html`<div class="lang-switch" id="lang-switch">
     <button
       type="button"
       id="lang-button"
@@ -43,7 +44,7 @@ export function langSwitch(lang: Lang, paths: Record<Lang, string>): Html {
             aria-checked="false"
             data-lang="${choice}"
           >
-            ${raw(CHECK)}<span lang="${language}">${label}</span>
+            ${raw(CHECK)}${language ? html`<span lang="${language}">${label}</span>` : html`<span>${label}</span>`}
           </button>`,
       )}
     </div>

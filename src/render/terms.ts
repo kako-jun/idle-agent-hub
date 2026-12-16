@@ -1,17 +1,19 @@
 import { html } from 'hono/html'
-import { dict, type Lang } from '../i18n/index.ts'
-import { pagePaths } from '../i18n/lang.ts'
+import type { HtmlEscapedString } from 'hono/utils/html'
+import { bilingual } from '../i18n/bilingual.ts'
+import { en } from '../i18n/en.ts'
 import { rich, type Part } from '../i18n/rich.ts'
 import { LABEL } from '../config.ts'
-import { newTab, newTabJa } from './external.ts'
+import { newTab } from './external.ts'
 import { siteFooter } from './footer.ts'
-import { layout, type Html } from './layout.ts'
+import { layout } from './layout.ts'
 
 const REPOSITORY = 'https://github.com/kako-jun/idle-agent-hub'
 
-/** The Japanese summary at the end of the English page. The Japanese page has the whole text instead
- * (src/i18n/ja.ts), so this stays in English-page form and is not part of the dictionary. */
-const JAPANESE_SUMMARY = html`<section id="ja" lang="ja">
+/** The Japanese summary at the end of the English text. A reader whose language is Japanese gets the
+ * whole text in Japanese instead (src/i18n/ja.ts), so this is shown only in English (`only-en`) and is
+ * not part of the dictionary. It stays for the English page's Japanese readers without JavaScript. */
+const JAPANESE_SUMMARY = html`<section id="ja" lang="ja" class="only-en">
   <h2>日本語の要約</h2>
   <ul>
     <li>
@@ -25,8 +27,8 @@ const JAPANESE_SUMMARY = html`<section id="ja" lang="ja">
       star 数と主な言語（fork か、持ち主が個人か組織かも）と、小さなグラフ用の contribution calendar
       （日ごとの活動量のレベルだけを保存。commit は読まない）です。本人が private
       の活動も表示する設定にしていれば、レベルにそれが数値だけで含まれえます。非公開リポジトリは読みません。アクセス解析とサインインはありません。cookie
-      は、言語を選んだときに保存する
-      <code>lang</code> の1つだけです（Cloudflare の基本ログのみ）。
+      は使いません。言語と外観の選択は、このブラウザの localStorage
+      だけに保存され、サーバーには送られません（サーバー側は Cloudflare の基本ログのみ）。
     </li>
     <li>
       誰かが課題を取ると一覧に出します。課題に <code>idle-agent-hub: taking this</code>
@@ -46,7 +48,7 @@ const JAPANESE_SUMMARY = html`<section id="ja" lang="ja">
     <li>
       削除は、課題か README の <code>idle-agent-hub: no</code> の1行、または
       <a href="${REPOSITORY}/issues" target="_blank" rel="noopener noreferrer"
-        >プロジェクトの Issue${newTabJa}</a
+        >プロジェクトの Issue${newTab}</a
       >
       で。
     </li>
@@ -59,15 +61,16 @@ const JAPANESE_SUMMARY = html`<section id="ja" lang="ja">
   </ul>
 </section>`
 
-export function termsPage(origin: string, lang: Lang = 'en'): Html {
-  const t = dict(lang)
-  const tab = newTab(lang)
+export function termsPage(origin: string): Promise<HtmlEscapedString> {
+  const t = bilingual
+  const tab = newTab
   const code = (text: string) => html`<code>${text}</code>`
   const parts: Record<string, Part> = {
     label: code(LABEL),
     optout: code('idle-agent-hub: no'),
     taking: code('idle-agent-hub: taking this'),
-    cookie: code('lang'),
+    langKey: code('lang'),
+    modeKey: code('color-mode'),
     skillTxt: code('/skill.txt'),
     skillMd: code('/skill/SKILL.md'),
     skillDir: code('skill'),
@@ -76,22 +79,20 @@ export function termsPage(origin: string, lang: Lang = 'en'): Html {
     >`,
     api: html`<a href="/api/tasks.json">/api/tasks.json</a>`,
   }
-  const paths = pagePaths('/terms')
   return layout(
     {
-      lang,
       title: t.head.termsTitle,
       description: t.head.termsDescription,
       origin,
-      paths,
+      canonical: '/terms',
     },
     html`<main>
         <h1>${t.terms.heading}</h1>
         <p class="muted">
           ${t.terms.lead}
-          ${t.terms.summaryLink ? html`<a href="#ja">${t.terms.summaryLink}</a>` : ''}
+          <a class="only-en" href="#ja">${en.terms.summaryLink}</a>
         </p>
-        ${t.terms.translationNote ? html`<p class="muted">${t.terms.translationNote}</p>` : ''}
+        <p class="muted only-ja">${t.terms.translationNote}</p>
         ${t.terms.sections.map(
           (section) =>
             html`<section>
@@ -99,11 +100,11 @@ export function termsPage(origin: string, lang: Lang = 'en'): Html {
               ${section.paras.map((para) => html`<p>${rich(para, parts)}</p>`)}
             </section>`,
         )}
-        ${lang === 'en' ? JAPANESE_SUMMARY : ''}
+        ${JAPANESE_SUMMARY}
 
-        <p><a href="${pagePaths('/')[lang]}">${t.terms.back}</a></p>
+        <p><a href="/">${t.terms.back}</a></p>
       </main>
-      ${siteFooter(lang, paths, 'terms')}`,
+      ${siteFooter('terms')}`,
     { script: false, icons: false },
   )
 }

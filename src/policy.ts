@@ -276,7 +276,7 @@ type Unit = {
 
 type Block = Omit<Unit, 'text' | 'block'> & { text: string; ai?: boolean }
 
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}]/gu
 const FENCE = /^\s{0,3}(?:```|~~~)/
 const HEADING = /^\s{0,3}#{1,6}\s/
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,3}[.)])\s+/

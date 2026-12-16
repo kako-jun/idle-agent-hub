@@ -1,6 +1,5 @@
 import { html, raw } from 'hono/html'
-import { dict, type Lang } from '../i18n/index.ts'
-import { pagePaths } from '../i18n/lang.ts'
+import { bilingual } from '../i18n/bilingual.ts'
 import { newTab } from './external.ts'
 import type { Html } from './layout.ts'
 
@@ -13,18 +12,14 @@ const MARK = raw(
 )
 
 /** The one footer of every page, laid out like GitHub's. The repository link doubles as the
- * source link. `current` marks the page's own link. The language links are the way to switch
- * without JavaScript: English goes through `?lang=en`, which saves the choice (a Japanese browser
- * would otherwise be sent straight back); Japanese is the plain `/ja/` address. `paths` are this
- * page's address in each language. */
-export function siteFooter(lang: Lang, paths: Record<Lang, string>, current?: 'terms'): Html {
-  const t = dict(lang).footer
-  const tab = newTab(lang)
-  const here = (code: Lang) => (code === lang ? html`aria-current="true"` : '')
+ * source link. `current` marks the page's own link. */
+export function siteFooter(current?: 'terms'): Html {
+  const t = bilingual.footer
+  const tab = newTab
   const termsLink =
     current === 'terms'
-      ? html`<a href="${termsPath(lang)}" aria-current="page">${t.terms}</a>`
-      : html`<a href="${termsPath(lang)}">${t.terms}</a>`
+      ? html`<a href="/terms" aria-current="page">${t.terms}</a>`
+      : html`<a href="/terms">${t.terms}</a>`
   return html`<footer>
     <div class="footer-row">
       <a class="footer-repo" href="${REPOSITORY}" target="_blank" rel="noopener noreferrer"
@@ -38,12 +33,6 @@ export function siteFooter(lang: Lang, paths: Record<Lang, string>, current?: 't
         <a href="/api/tasks.json">${t.api}</a>
       </nav>
     </div>
-    <nav class="footer-lang" aria-label="${t.languages}">
-      <a lang="en" href="${paths.en}?lang=en" ${here('en')}>English</a>
-      <a lang="ja" href="${paths.en}?lang=ja" ${here('ja')}>日本語</a>
-    </nav>
     <p class="footer-note">${t.note}</p>
   </footer>`
 }
-
-const termsPath = (lang: Lang) => pagePaths('/terms')[lang]

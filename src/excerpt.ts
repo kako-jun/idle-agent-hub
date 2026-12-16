@@ -32,7 +32,7 @@ function head(value: string, count: number): string {
 }
 
 // The same set as sanitizeText (src/text.ts), except the line break, which the excerpt keeps.
-const INVISIBLE = /(?![\uFE0E\uFE0F\n])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
+const INVISIBLE = /(?![\uFE0E\uFE0F\n])[\p{Cc}\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}]/gu
 /** Lines kept in the excerpt. */
 export const EXCERPT_LINES = 4
 

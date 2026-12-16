@@ -4,7 +4,8 @@ const NAME_PATTERN = /^[A-Za-z0-9._-]{1,100}$/
 // C0/C1 controls (after whitespace has become spaces), every format character (bidi controls,
 // zero-width characters, soft hyphen, ..) and every default-ignorable code point (fillers, variation
 // selectors, the "tag" block, ..) except the two that choose between text and emoji presentation.
-const INVISIBLE = /(?![\uFE0E\uFE0F])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
+// Private-use characters too: src/i18n/bilingual.ts uses three of them as markers in the page.
+const INVISIBLE = /(?![\uFE0E\uFE0F])[\p{Cc}\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}]/gu
 
 /** Make untrusted text safe to show: one line, no invisible or direction-changing characters. */
 export function sanitizeText(value: string, max: number): string {

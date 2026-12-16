@@ -1,5 +1,5 @@
 import { html, raw } from 'hono/html'
-import { dict, type Lang } from '../i18n/index.ts'
+import { bilingual } from '../i18n/bilingual.ts'
 import type { Html } from './layout.ts'
 
 /** Octicons sun-16, moon-16 and check-16 (https://github.com/primer/octicons, MIT; see THIRD_PARTY_NOTICES.md). */
@@ -14,8 +14,8 @@ const MODES = ['auto', 'light', 'dark'] as const
 
 /** The appearance switch, like GitHub's: a sun or moon button opening three radio items. Both parts
  * start hidden and are only shown by /theme.js, so without JavaScript there is no dead button. */
-export function themeSwitch(lang: Lang): Html {
-  const t = dict(lang).theme
+export function themeSwitch(): Html {
+  const t = bilingual.theme
   return html`<div class="theme-switch">
     <button
       type="button"

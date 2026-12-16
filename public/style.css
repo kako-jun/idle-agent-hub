@@ -818,17 +818,6 @@ footer a:focus-visible {
   gap: 4px 16px;
 }
 
-.footer-lang {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 8px;
-}
-
-.footer-lang [aria-current] {
-  color: var(--text);
-}
-
 .footer-note {
   margin: 8px 0 0;
 }
@@ -842,10 +831,6 @@ footer a:focus-visible {
 
   .footer-links {
     gap: 8px;
-  }
-
-  .footer-lang {
-    justify-content: center;
   }
 
   .footer-note {
@@ -1067,6 +1052,27 @@ body:has(#copy-status:not(:empty)) {
 
 .lang-jupyter {
   background: #da5b0b;
+}
+
+/* Both languages are in the page (src/i18n/bilingual.ts); /lang.js puts the language on <html data-lang>.
+   Without JavaScript that stays unset and the page is English. `only-en` and `only-ja` are for what
+   exists in one language only (the Japanese summary of the terms; the notes about the English prompts). */
+.l-ja,
+.only-ja {
+  display: none;
+}
+
+html[data-lang='ja'] .l-en,
+html[data-lang='ja'] .only-en {
+  display: none;
+}
+
+html[data-lang='ja'] .l-ja {
+  display: inline;
+}
+
+html[data-lang='ja'] .only-ja {
+  display: revert;
 }
 
 /* Text that is English on purpose, on a Japanese page (the prompts and the instruction): one quiet line. */

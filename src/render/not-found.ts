@@ -1,16 +1,14 @@
 import { html } from 'hono/html'
-import { dict, type Lang } from '../i18n/index.ts'
-import { pagePaths } from '../i18n/lang.ts'
+import { bilingual } from '../i18n/bilingual.ts'
 import { siteFooter } from './footer.ts'
-import { layout, type Html } from './layout.ts'
+import type { HtmlEscapedString } from 'hono/utils/html'
+import { layout } from './layout.ts'
 
-/** The 404 page. It has no twin: its language switch and footer links lead to the top pages. */
-export function notFoundPage(origin: string, lang: Lang = 'en'): Html {
-  const t = dict(lang)
-  const home = pagePaths('/')
+/** The 404 page. It has no canonical address. */
+export function notFoundPage(origin: string): Promise<HtmlEscapedString> {
+  const t = bilingual
   return layout(
     {
-      lang,
       title: t.head.notFoundTitle,
       description: t.notFound.text,
       origin,
@@ -18,9 +16,9 @@ export function notFoundPage(origin: string, lang: Lang = 'en'): Html {
     html`<main>
         <h1>${t.notFound.heading}</h1>
         <p>${t.notFound.text}</p>
-        <p><a href="${home[lang]}">${t.notFound.back}</a></p>
+        <p><a href="/">${t.notFound.back}</a></p>
       </main>
-      ${siteFooter(lang, home)}`,
+      ${siteFooter()}`,
     { script: false, icons: false },
   )
 }
