@@ -1122,8 +1122,7 @@ I want to contribute to this issue with your help. Follow every rule below. If y
 Stop and tell me if any of these is true:
 - the issue is closed, assigned to someone, already has an open pull request, or someone said they are working on it;
 - the project does not accept AI-generated contributions;
-- it requires a CLA or sign-off that I would have to agree to (tell me which). If there is no CONTRIBUTING, or you cannot read it:
-  - and you cannot tell whether a CLA or sign-off is required, ask me instead of guessing;
+- it requires a CLA or sign-off that I would have to agree to (tell me which); if there is no CONTRIBUTING, or you cannot read it, and you cannot tell whether a CLA or sign-off is required, ask me instead of guessing;
 - the issue does not say clearly enough what "done" means, or its text and the real state disagree (for example its checklist is still unchecked but the work seems finished, or the other way round): draft a short question for the maintainer and show it to me, but do not post it;
 - someone other than the issue's author has already taken it: a comment of theirs on the issue that is exactly the line "idle-agent-hub: taking this" and is less than 7 days old, or an open pull request of theirs that refers to the issue.
 

@@ -112,7 +112,7 @@ test('rule 2: the stop conditions are a list, and stopping, authorship and unrea
     2,
     '- the issue is closed, assigned to someone, already has an open pull request,',
     '- the project does not accept AI-generated contributions;',
-    '  - and you cannot tell whether a CLA or sign-off is required, ask me instead of guessing;',
+    'if there is no CONTRIBUTING, or you cannot read it, and you cannot tell whether a CLA or sign-off is required, ask me instead of guessing;',
     'or its text and the real state disagree',
     'draft a short question for the maintainer and show it to me, but do not post it;',
     'When you stop, report which condition stopped you,',
