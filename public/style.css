@@ -1070,6 +1070,7 @@ body:has(#copy-status:not(:empty)) {
 }
 
 /* Text that is English on purpose, on a Japanese page (the prompts and the instruction): one quiet line. */
+/* balance applies on every page; it only evens out the lines. */
 .english-note {
   color: var(--muted);
   font-size: 12px;

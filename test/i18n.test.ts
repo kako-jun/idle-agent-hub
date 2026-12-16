@@ -11,6 +11,7 @@ import {
   parseAcceptLanguage,
   parseLangCookie,
 } from '../src/i18n/lang.ts'
+import { keepGroups, MAX_GROUP } from '../src/i18n/keep-groups.ts'
 import { placeholders } from '../src/i18n/rich.ts'
 import { app } from '../src/index.ts'
 import { publicTemplate } from '../src/instruction.ts'
@@ -571,4 +572,38 @@ test('the one-slash variants of the language pages are redirected for good', asy
   assert.equal(query.headers.get('Location'), '/terms?lang=ja')
   assert.equal((await get('/ja?x=1')).headers.get('Location'), '/ja/?x=1')
   assert.equal((await get('/nope/')).status, 404)
+})
+
+// ---- keepGroups: bracketed groups stay on one line ----
+
+const keep = (text: string) => String(keepGroups(text))
+
+test('keepGroups: a group and the particle after it are wrapped, other text is escaped', () => {
+  assert.equal(keep('a（b）が c'), 'a<span class="keep">（b）が</span> c')
+  assert.equal(keep('a（b）C'), 'a<span class="keep">（b）</span>C')
+  assert.equal(keep('x<y>&（<z>）'), 'x&lt;y&gt;&amp;<span class="keep">（&lt;z&gt;）</span>')
+})
+
+test('keepGroups: text without a group, an empty text, and stray brackets stay plain', () => {
+  assert.equal(keep(''), '')
+  assert.equal(keep('abc'), 'abc')
+  assert.equal(keep('a（b'), 'a（b')
+  assert.equal(keep('a）b'), 'a）b')
+})
+
+test('keepGroups: nested brackets are one outer group', () => {
+  assert.equal(keep('（a（b）c）が e'), '<span class="keep">（a（b）c）が</span> e')
+  assert.equal(keep('（a（b）c'), '（a（b）c'.replace('（b）', '<span class="keep">（b）</span>'))
+})
+
+test('keepGroups: a group longer than MAX_GROUP is left to wrap normally', () => {
+  const inner = 'あ'.repeat(MAX_GROUP - 2)
+  assert.ok(keep(`（${inner}）`).includes('class="keep"'))
+  assert.ok(!keep(`（${inner}あ）`).includes('class="keep"'))
+})
+
+test('home: /ja/ keeps the hero brackets whole, / has no such span', async () => {
+  const ja = await (await get('/ja/')).text()
+  assert.match(ja, /<span class="keep">（プロジェクトを管理している人）が<\/span>/)
+  assert.ok(!(await (await get('/')).text()).includes('class="keep"'))
 })
