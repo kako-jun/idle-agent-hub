@@ -41,7 +41,7 @@ The page follows your system's colour scheme (GitHub's light and dark colours) a
 
 ## Languages
 
-The site is in English (`/`) and Japanese (`/ja/`, 日本語版). A first visit follows your browser's language; the globe button next to the appearance menu (or the links in the footer) lets you pick one, and your choice is kept in a small cookie, `lang`. The API, the badges, the skill and the instruction your agent receives stay in English on purpose. サイトは英語と日本語の2言語です。最初の訪問ではブラウザの言語に合わせ、ヘッダーの地球のボタン（またはフッターのリンク）で切り替えられます。エージェントに渡す指示文とスキル、API は、意図的に英語のままです。
+The site is in English and Japanese at one address. The page is English; if your browser's first language is Japanese (or you pick 日本語), it shows Japanese. The globe button next to the appearance menu lets you pick one, and your choice stays in your browser only (local storage), never on the server. The API, the badges, the skill and the instruction your agent receives stay in English on purpose. サイトは英語と日本語の2言語で、URL は1つです。ブラウザの言語が日本語なら日本語で表示し、ヘッダーの地球のボタンで切り替えられます（選んだ言語はこのブラウザの中にだけ保存されます）。エージェントに渡す指示文とスキル、API は、意図的に英語のままです。
 
 ## Rules
 

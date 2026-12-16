@@ -4,18 +4,18 @@ import type { RunStatus, VisibleTask } from '../db.ts'
 import { publicTemplate } from '../instruction.ts'
 import { MASCOTS, mascotPath, type Mascot } from '../mascots.ts'
 import { issueUrl } from '../text.ts'
-import { dict, type Dict, type Lang } from '../i18n/index.ts'
-import { pagePaths } from '../i18n/lang.ts'
+import { bilingual } from '../i18n/bilingual.ts'
+import type { Dict } from '../i18n/en.ts'
 import { rich } from '../i18n/rich.ts'
 import { keepGroups } from '../i18n/keep-groups.ts'
 import { newTab } from './external.ts'
 import { icon, LANGUAGE_CLASS } from './icons.ts'
 import { siteFooter } from './footer.ts'
 import { SKILL_MD_SHA256, SKILL_VERSION } from '../skill-files.ts'
+import type { HtmlEscapedString } from 'hono/utils/html'
 import { layout, type Html } from './layout.ts'
 
 export type HomeData = {
-  lang?: Lang
   tasks: VisibleTask[]
   lastRun: { finished_at: string; status: RunStatus } | null
   siteOrigin: string
@@ -38,8 +38,8 @@ function language(name: string | null): Html {
   >`
 }
 
-export function ago(from: string, now: Date, lang: Lang = 'en'): string {
-  const t = dict(lang).ago
+export function ago(from: string, now: Date): string {
+  const t = bilingual.ago
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(from)) / 60000))
   if (minutes < 60) return t.minutes(minutes)
   if (minutes < 60 * 24) return t.hours(Math.floor(minutes / 60))
@@ -76,7 +76,8 @@ function flowCard(
     <p>${text}</p>
     <details>
       <summary>${t.how.promptSummary}</summary>
-      ${t.how.promptNote ? html`<p class="english-note">${t.how.promptNote}</p>` : ''} ${prompt}
+      ${t.how.promptNote ? html`<p class="english-note only-ja">${t.how.promptNote}</p>` : ''}
+      ${prompt}
     </details>
   </li>`
 }
@@ -117,15 +118,15 @@ function activity(task: VisibleTask, t: Dict): Html | '' {
  * Someone has taken this task (docs/design.md 6.9): who, since when, a plain sentence, and their own
  * track record. The login is validated text from GitHub; the link is built from it, never copied.
  */
-function claimBlock(task: VisibleTask, now: Date, lang: Lang): Html {
-  const t = dict(lang)
-  const tab = newTab(lang)
+function claimBlock(task: VisibleTask, now: Date): Html {
+  const t = bilingual
+  const tab = newTab
   const claim = task.claim!
   const profile = `https://github.com/${claim.by}`
   const who = html`<a href="${profile}" target="_blank" rel="noopener noreferrer nofollow ugc"
     >@${claim.by}${tab}</a
   >`
-  const when = ago(claim.at, now, lang)
+  const when = ago(claim.at, now)
   const line =
     claim.kind === 'pr'
       ? rich(t.task.claimPr, {
@@ -174,14 +175,14 @@ function sizeMeter(size: NonNullable<VisibleTask['size_estimate']>, t: Dict): Ht
  * from its own files and a link to them; "not stated" and "not checked" are plain and never read as a
  * permission. The quote is third-party text: escaped by html, shown as text, the link built from a known path.
  */
-function policyBlock(policy: VisibleTask['policy'], t: Dict, lang: Lang): Html {
+function policyBlock(policy: VisibleTask['policy'], t: Dict): Html {
   const source = policy.url
     ? html`<a
         class="policy-source"
         href="${policy.url}"
         target="_blank"
         rel="noopener noreferrer nofollow ugc"
-        >${t.task.policy.source}${newTab(lang)}</a
+        >${t.task.policy.source}${newTab}</a
       >`
     : ''
   return html`<div class="policy">
@@ -194,9 +195,9 @@ function policyBlock(policy: VisibleTask['policy'], t: Dict, lang: Lang): Html {
   </div>`
 }
 
-function taskItem(task: VisibleTask, now: Date, lang: Lang): Html {
-  const t = dict(lang)
-  const tab = newTab(lang)
+function taskItem(task: VisibleTask, now: Date): Html {
+  const t = bilingual
+  const tab = newTab
   const reference = `${task.owner}/${task.name}#${task.number}`
   const url = issueUrl(task.owner, task.name, task.number)
   const labels = JSON.parse(task.labels_json) as string[]
@@ -204,8 +205,8 @@ function taskItem(task: VisibleTask, now: Date, lang: Lang): Html {
   const starCount = shortCount(task.stars)
   const commentsSr = t.task.commentsSr(task.comment_count)
   const when = task.marked_at
-    ? t.task.labelled(ago(task.marked_at, now, lang))
-    : t.task.listedByBadge(ago(task.issue_created_at, now, lang))
+    ? t.task.labelled(ago(task.marked_at, now))
+    : t.task.listedByBadge(ago(task.issue_created_at, now))
 
   // The mascot's picture carries its own lettering, so that is its `alt` and no bubble is added.
   // A label-only listing gets the mint one (a polite request, like the label itself).
@@ -234,8 +235,7 @@ function taskItem(task: VisibleTask, now: Date, lang: Lang): Html {
         // The line breaks of the stored excerpt are shown by CSS (white-space: pre-line).
         task.excerpt ? html`<p class="excerpt">${task.excerpt}</p>` : ''
       }
-      ${task.size_estimate ? sizeMeter(task.size_estimate, t) : ''}
-      ${policyBlock(task.policy, t, lang)}
+      ${task.size_estimate ? sizeMeter(task.size_estimate, t) : ''} ${policyBlock(task.policy, t)}
       <p class="facts">
         <span>${task.owner}/${task.name} #${task.number}</span
         ><span class="fact"
@@ -246,7 +246,7 @@ function taskItem(task: VisibleTask, now: Date, lang: Lang): Html {
         ><span>${when}</span>
       </p>
       ${task.comment_count === 0 && !claimed ? html`<p class="alone">${t.task.alone}</p>` : ''}
-      ${claimed ? claimBlock(task, now, lang) : ''} ${activity(task, t)}
+      ${claimed ? claimBlock(task, now) : ''} ${activity(task, t)}
       <p class="issue-url nojs">${url}</p>
       <div class="actions">
         <button
@@ -265,7 +265,7 @@ function taskItem(task: VisibleTask, now: Date, lang: Lang): Html {
       <p class="reassure">${t.task.reassure}</p>
       <details hidden>
         <summary>${t.task.showInstruction}</summary>
-        ${t.task.instructionNote ? html`<p class="english-note">${t.task.instructionNote}</p>` : ''}
+        ${t.task.instructionNote ? html`<p class="english-note only-ja">${t.task.instructionNote}</p>` : ''}
         <pre></pre>
       </details>
     </div>
@@ -302,8 +302,13 @@ function whoItems(items: { lead: string; body: string }[]): Html {
   </ul>`
 }
 
-export function homePage({ tasks, lastRun, siteOrigin, now, lang = 'en' }: HomeData): Html {
-  const t = dict(lang)
+export function homePage({
+  tasks,
+  lastRun,
+  siteOrigin,
+  now,
+}: HomeData): Promise<HtmlEscapedString> {
+  const t = bilingual
   const checked = lastRun ? lastRun.finished_at.slice(0, 16).replace('T', ' ') : null
   const capped = tasks.length >= VISIBLE_LIMIT
   const count = capped ? VISIBLE_LIMIT : tasks.length
@@ -337,15 +342,14 @@ export function homePage({ tasks, lastRun, siteOrigin, now, lang = 'en' }: HomeD
   ].join('\n')
   const giveText = `Read ${siteOrigin}/skill/SKILL.md and show me what it says. If I agree, install it as a skill.`
   const labelCommand = `gh label create ${LABEL} --color 3a4a3f --description "Agent contributions welcome (idle-agent-hub)"`
-  const english = (text: string) => (text ? html`<p class="english-note">${text}</p>` : '')
+  const english = (text: string) => (text ? html`<p class="english-note only-ja">${text}</p>` : '')
 
   return layout(
     {
-      lang,
       title: t.head.homeTitle,
       description: t.head.homeDescription,
       origin: siteOrigin,
-      paths: pagePaths('/'),
+      canonical: '/',
     },
     html`<header class="hero">
         <div class="hero-art">
@@ -454,7 +458,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now, lang = 'en' }: HomeD
               tasks.length === 0
                 ? html`<p class="empty">${t.list.empty}</p>`
                 : html`<ul class="tasks">
-                    ${tasks.map((task) => taskItem(task, now, lang))}
+                    ${tasks.map((task) => taskItem(task, now))}
                   </ul>`
             }
             ${invitation(t)}
@@ -491,6 +495,6 @@ export function homePage({ tasks, lastRun, siteOrigin, now, lang = 'en' }: HomeD
           <p>${t.listYours.timing}</p>
         </section>
       </main>
-      ${siteFooter(lang, pagePaths('/'))}`,
+      ${siteFooter()}`,
   )
 }

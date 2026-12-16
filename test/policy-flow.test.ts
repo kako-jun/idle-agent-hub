@@ -1,6 +1,7 @@
 // The AI contribution policy of a repository, from the files to the card (docs/design.md 6.10, #5).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { english, japanese } from './helpers/english.ts'
 import { runCollector } from '../src/collector.ts'
 import { listVisibleTasks } from '../src/db.ts'
 import { GraphQLSource } from '../src/github/graphql.ts'
@@ -94,7 +95,7 @@ test('the card shows welcome with source link, unstated plainly, and an unchecke
   const source = new FakeSource([issue({ id: 1 }), issue({ id: 2, name: 'other', repoId: 2 })])
   source.policyFor = (repo) => (repo.id === 1 ? WELCOME : { kind: 'missing' })
   await run(db, source, 0)
-  const html = await (await request(db, '/')).text()
+  const html = await (await request(db, '/')).text().then(english)
   assert.match(html, /<span class="pill welcome"\s*>AI contributions welcome<\/span\s*>/)
   assert.match(html, /<q>AI-assisted pull requests are welcome\.<\/q>/)
   assert.match(
@@ -107,12 +108,12 @@ test('the card shows welcome with source link, unstated plainly, and an unchecke
   const failing = new FakeSource([issue({ id: 1 }), issue({ id: 2, name: 'other', repoId: 2 })])
   failing.policyError = new SourceError('GitHub responded 502')
   await run(db, failing, 1)
-  const later = await (await request(db, '/')).text()
+  const later = await (await request(db, '/')).text().then(english)
   assert.equal(later.split('AI policy not checked').length - 1, 2)
   assert.ok(!later.includes('AI contributions welcome'))
   assert.ok(!later.includes('<q>'))
   assert.match(later, /the repository says nothing|not checked/i)
-  const ja = await (await request(db, '/ja/')).text()
+  const ja = await (await request(db, '/')).text().then(japanese)
   assert.ok(ja.includes('AI の方針は未確認'))
 })
 
@@ -127,7 +128,7 @@ test('a repository that refuses is not listed, labelled or badge-listed, and goe
   await run(db, source, 1)
   assert.deepEqual(await ids(db, 1), [2])
   assert.equal(policyRow(db).policy_state, 'prohibited')
-  const html = await (await request(db, '/')).text()
+  const html = await (await request(db, '/')).text().then(english)
   assert.ok(!html.includes('Task 1'))
 
   // A repository listed by its badge is held to the same rule.
@@ -232,7 +233,7 @@ test('the quote is third-party text: escaped on the page, and the address is bui
       'AI-assisted pull requests are welcome <script>alert(1)</script> "x" & [here](javascript:alert(1)) https://evil.example/p.',
     ])
   await run(db, source, 0)
-  const html = await (await request(db, '/')).text()
+  const html = await (await request(db, '/')).text().then(english)
   assert.ok(!html.includes('<script>alert(1)'))
   assert.ok(!html.includes('javascript:'))
   assert.ok(!html.includes('evil.example'))

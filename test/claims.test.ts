@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { english } from './helpers/english.ts'
 import { activeClaim, evaluateClaims, hasClaimLine } from '../src/claims.ts'
 import { runCollector } from '../src/collector.ts'
 import { CLAIM_BATCH, CLAIM_VALID_MS } from '../src/config.ts'
@@ -453,7 +454,7 @@ test('the page: a taken card says who, since when, dims, has a secondary button,
     claim_at = strftime('%Y-%m-%dT%H:%M:%SZ','now','-2 days'),
     label_verified_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'),
     marked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')`)
-  const html = await (await request(db, '/')).text()
+  const html = await (await request(db, '/')).text().then(english)
   assert.equal(html.split('<li class="task">').length - 1, 1)
   assert.equal(html.split('<li class="task claimed">').length - 1, 2)
   assert.ok(html.indexOf('<li class="task">') < html.indexOf('<li class="task claimed">'))
@@ -478,7 +479,7 @@ test('the page escapes the login as text and never copies an address from the an
   db.raw.exec(`UPDATE tasks SET claim_by = '<b>x</b>"', claim_kind = 'comment',
     claim_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), claim_read_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'),
     label_verified_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), marked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')`)
-  const html = await (await request(db, '/')).text()
+  const html = await (await request(db, '/')).text().then(english)
   assert.ok(!html.includes('<b>x</b>'))
   assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;&quot;'))
 })
@@ -489,7 +490,7 @@ test('an expired or unconfirmed claim shows a normal, free card', async () => {
     claim_at = strftime('%Y-%m-%dT%H:%M:%SZ','now','-8 days'),
     claim_read_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'),
     label_verified_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), marked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')`)
-  const html = await (await request(db, '/')).text()
+  const html = await (await request(db, '/')).text().then(english)
   assert.ok(!html.includes('claimed'))
   assert.ok(!html.includes('already on this'))
   assert.equal(html.split('class="primary"').length - 1, 1)
@@ -520,7 +521,7 @@ test('the taker gets a graph through the same machinery, and it goes when the cl
   const source = new OneGraph()
   await runGraphCollector(db, source, new Date())
   assert.ok(source.users.flat().includes('alice'))
-  const html = await (await request(db, '/')).text()
+  const html = await (await request(db, '/')).text().then(english)
   assert.ok(html.includes('Alice&#39;s activity'))
   assert.match(html, /src="\/graph\/alice\.svg"/)
   assert.equal((await request(db, '/graph/alice.svg')).status, 200)
