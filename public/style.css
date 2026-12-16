@@ -1073,6 +1073,12 @@ body:has(#copy-status:not(:empty)) {
 .english-note {
   color: var(--muted);
   font-size: 12px;
+  text-wrap: balance;
+}
+
+/* A bracketed group in a Japanese line stays whole instead of breaking inside the brackets. */
+.keep {
+  white-space: nowrap;
 }
 
 /* Japanese: break between phrases where the browser can (Chrome), and never in front of small kana

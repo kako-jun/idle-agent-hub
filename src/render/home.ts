@@ -7,6 +7,7 @@ import { issueUrl } from '../text.ts'
 import { dict, type Dict, type Lang } from '../i18n/index.ts'
 import { pagePaths } from '../i18n/lang.ts'
 import { rich } from '../i18n/rich.ts'
+import { keepGroups } from '../i18n/keep-groups.ts'
 import { newTab } from './external.ts'
 import { icon, LANGUAGE_CLASS } from './icons.ts'
 import { siteFooter } from './footer.ts'
@@ -359,7 +360,7 @@ export function homePage({ tasks, lastRun, siteOrigin, now, lang = 'en' }: HomeD
           <h1>idle-agent-hub</h1>
         </div>
         <p class="tagline">${t.hero.tagline}</p>
-        <p class="lede">${t.hero.lede}</p>
+        <p class="lede">${keepGroups(t.hero.lede)}</p>
         <p class="muted">${t.hero.muted}</p>
         <div class="give">
           <p class="give-label">${t.hero.giveLabel}</p>
